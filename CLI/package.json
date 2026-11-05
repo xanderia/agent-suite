@@ -1,0 +1,18 @@
+{
+    "name": "xnd",
+    "private": true,
+    "description": "The XANDERIA Agent Suite's CLI; built into plugins/xnd/bin/xnd. Its version is the plugin's.",
+    "type": "module",
+    "scripts": {
+        "build": "bun ./build.ts",
+        "test": "bun test",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "chalk": "^6.0.1"
+    },
+    "devDependencies": {
+        "@types/bun": "1.4.4",
+        "typescript": "7.0.2"
+    }
+}

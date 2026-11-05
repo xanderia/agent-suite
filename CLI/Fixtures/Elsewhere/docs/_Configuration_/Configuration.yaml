@@ -1,0 +1,7 @@
+vocabulary:
+    types:
+        - Page
+
+zones:
+    immutable:
+        - "_Archive_/**"

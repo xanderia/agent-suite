@@ -1,0 +1,1452 @@
+#!/usr/bin/env bun
+// @bun
+// node_modules/chalk/source/utilities.js
+function stringReplaceAll(string, substring, postfix) {
+  let index = string.indexOf(substring);
+  if (index === -1) {
+    return string;
+  }
+  const substringLength = substring.length;
+  let endIndex = 0;
+  let returnValue = "";
+  do {
+    returnValue += string.slice(endIndex, index) + substring + postfix;
+    endIndex = index + substringLength;
+    index = string.indexOf(substring, endIndex);
+  } while (index !== -1);
+  returnValue += string.slice(endIndex);
+  return returnValue;
+}
+function stringEncaseCRLFWithFirstIndex(string, prefix, postfix, index) {
+  let endIndex = 0;
+  let returnValue = "";
+  do {
+    const isGotCR = string[index - 1] === "\r";
+    returnValue += string.slice(endIndex, isGotCR ? index - 1 : index) + prefix + (isGotCR ? `\r
+` : `
+`) + postfix;
+    endIndex = index + 1;
+    index = string.indexOf(`
+`, endIndex);
+  } while (index !== -1);
+  returnValue += string.slice(endIndex);
+  return returnValue;
+}
+
+// node_modules/chalk/source/vendor/ansi-styles/index.js
+var ANSI_BACKGROUND_OFFSET = 10;
+var ANSI_UNDERLINE_OFFSET = 20;
+var wrapAnsi16 = (offset = 0) => (code) => `\x1B[${code + offset}m`;
+var wrapAnsi256 = (offset = 0) => (code) => `\x1B[${38 + offset};5;${code}m`;
+var wrapAnsi16m = (offset = 0) => (red, green, blue) => `\x1B[${38 + offset};2;${red};${green};${blue}m`;
+var wrapUnderlineAnsi = (code) => `\x1B[58;5;${code < 90 ? code - 30 : code - 90 + 8}m`;
+var styles = {
+  modifier: {
+    reset: [0, 0],
+    bold: [1, 22],
+    dim: [2, 22],
+    italic: [3, 23],
+    underline: [4, 24],
+    underlineDouble: ["4:2", 24],
+    underlineCurly: ["4:3", 24],
+    underlineDotted: ["4:4", 24],
+    underlineDashed: ["4:5", 24],
+    overline: [53, 55],
+    inverse: [7, 27],
+    hidden: [8, 28],
+    strikethrough: [9, 29]
+  },
+  color: {
+    black: [30, 39],
+    red: [31, 39],
+    green: [32, 39],
+    yellow: [33, 39],
+    blue: [34, 39],
+    magenta: [35, 39],
+    cyan: [36, 39],
+    white: [37, 39],
+    blackBright: [90, 39],
+    gray: [90, 39],
+    grey: [90, 39],
+    redBright: [91, 39],
+    greenBright: [92, 39],
+    yellowBright: [93, 39],
+    blueBright: [94, 39],
+    magentaBright: [95, 39],
+    cyanBright: [96, 39],
+    whiteBright: [97, 39]
+  },
+  bgColor: {
+    bgBlack: [40, 49],
+    bgRed: [41, 49],
+    bgGreen: [42, 49],
+    bgYellow: [43, 49],
+    bgBlue: [44, 49],
+    bgMagenta: [45, 49],
+    bgCyan: [46, 49],
+    bgWhite: [47, 49],
+    bgBlackBright: [100, 49],
+    bgGray: [100, 49],
+    bgGrey: [100, 49],
+    bgRedBright: [101, 49],
+    bgGreenBright: [102, 49],
+    bgYellowBright: [103, 49],
+    bgBlueBright: [104, 49],
+    bgMagentaBright: [105, 49],
+    bgCyanBright: [106, 49],
+    bgWhiteBright: [107, 49]
+  },
+  underlineColor: {
+    underlineBlack: ["58;5;0", 59],
+    underlineRed: ["58;5;1", 59],
+    underlineGreen: ["58;5;2", 59],
+    underlineYellow: ["58;5;3", 59],
+    underlineBlue: ["58;5;4", 59],
+    underlineMagenta: ["58;5;5", 59],
+    underlineCyan: ["58;5;6", 59],
+    underlineWhite: ["58;5;7", 59],
+    underlineBlackBright: ["58;5;8", 59],
+    underlineGray: ["58;5;8", 59],
+    underlineGrey: ["58;5;8", 59],
+    underlineRedBright: ["58;5;9", 59],
+    underlineGreenBright: ["58;5;10", 59],
+    underlineYellowBright: ["58;5;11", 59],
+    underlineBlueBright: ["58;5;12", 59],
+    underlineMagentaBright: ["58;5;13", 59],
+    underlineCyanBright: ["58;5;14", 59],
+    underlineWhiteBright: ["58;5;15", 59]
+  }
+};
+var modifierNames = Object.keys(styles.modifier);
+var foregroundColorNames = Object.keys(styles.color);
+var backgroundColorNames = Object.keys(styles.bgColor);
+var underlineColorNames = Object.keys(styles.underlineColor);
+var colorNames = [...foregroundColorNames, ...backgroundColorNames];
+function assembleStyles() {
+  const codes = new Map;
+  for (const [groupName, group] of Object.entries(styles)) {
+    for (const [styleName, style] of Object.entries(group)) {
+      styles[styleName] = {
+        open: `\x1B[${style[0]}m`,
+        close: `\x1B[${style[1]}m`
+      };
+      group[styleName] = styles[styleName];
+      codes.set(Number.parseInt(style[0], 10), style[1]);
+    }
+    Object.defineProperty(styles, groupName, {
+      value: group,
+      enumerable: false
+    });
+  }
+  Object.defineProperty(styles, "codes", {
+    value: codes,
+    enumerable: false
+  });
+  styles.color.close = "\x1B[39m";
+  styles.bgColor.close = "\x1B[49m";
+  styles.underlineColor.close = "\x1B[59m";
+  styles.color.ansi = wrapAnsi16();
+  styles.color.ansi256 = wrapAnsi256();
+  styles.color.ansi16m = wrapAnsi16m();
+  styles.bgColor.ansi = wrapAnsi16(ANSI_BACKGROUND_OFFSET);
+  styles.bgColor.ansi256 = wrapAnsi256(ANSI_BACKGROUND_OFFSET);
+  styles.bgColor.ansi16m = wrapAnsi16m(ANSI_BACKGROUND_OFFSET);
+  styles.underlineColor.ansi = wrapUnderlineAnsi;
+  styles.underlineColor.ansi256 = wrapAnsi256(ANSI_UNDERLINE_OFFSET);
+  styles.underlineColor.ansi16m = wrapAnsi16m(ANSI_UNDERLINE_OFFSET);
+  Object.defineProperties(styles, {
+    rgbToAnsi256: {
+      value(red, green, blue) {
+        if (red === green && green === blue) {
+          if (red < 8) {
+            return 16;
+          }
+          if (red > 248) {
+            return 231;
+          }
+          return Math.round((red - 8) / 247 * 24) + 232;
+        }
+        return 16 + 36 * Math.round(red / 255 * 5) + 6 * Math.round(green / 255 * 5) + Math.round(blue / 255 * 5);
+      },
+      enumerable: false
+    },
+    hexToRgb: {
+      value(hex) {
+        const matches = /[\da-f]{6}|[\da-f]{3}/i.exec(hex.toString(16));
+        if (!matches) {
+          return [0, 0, 0];
+        }
+        let [colorString] = matches;
+        if (colorString.length === 3) {
+          colorString = [...colorString].map((character) => character + character).join("");
+        }
+        const integer = Number.parseInt(colorString, 16);
+        return [
+          integer >> 16 & 255,
+          integer >> 8 & 255,
+          integer & 255
+        ];
+      },
+      enumerable: false
+    },
+    hexToAnsi256: {
+      value: (hex) => styles.rgbToAnsi256(...styles.hexToRgb(hex)),
+      enumerable: false
+    },
+    ansi256ToAnsi: {
+      value(code) {
+        if (code < 8) {
+          return 30 + code;
+        }
+        if (code < 16) {
+          return 90 + (code - 8);
+        }
+        let red;
+        let green;
+        let blue;
+        if (code >= 232) {
+          red = ((code - 232) * 10 + 8) / 255;
+          green = red;
+          blue = red;
+        } else {
+          code -= 16;
+          const remainder = code % 36;
+          red = Math.floor(code / 36) / 5;
+          green = Math.floor(remainder / 6) / 5;
+          blue = remainder % 6 / 5;
+        }
+        const value = Math.max(red, green, blue) * 2;
+        if (value === 0) {
+          return 30;
+        }
+        let result = 30 + (Math.round(blue) << 2 | Math.round(green) << 1 | Math.round(red));
+        if (value === 2) {
+          result += 60;
+        }
+        return result;
+      },
+      enumerable: false
+    },
+    rgbToAnsi: {
+      value: (red, green, blue) => styles.ansi256ToAnsi(styles.rgbToAnsi256(red, green, blue)),
+      enumerable: false
+    },
+    hexToAnsi: {
+      value: (hex) => styles.ansi256ToAnsi(styles.hexToAnsi256(hex)),
+      enumerable: false
+    }
+  });
+  return styles;
+}
+var ansiStyles = assembleStyles();
+var ansi_styles_default = ansiStyles;
+
+// node_modules/chalk/source/vendor/supports-color/index.js
+import process2 from "process";
+import os from "os";
+import tty from "tty";
+function hasFlag(flag, argv = globalThis.Deno ? globalThis.Deno.args : process2.argv) {
+  const prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--";
+  const position = argv.indexOf(prefix + flag);
+  const terminatorPosition = argv.indexOf("--");
+  return position !== -1 && (terminatorPosition === -1 || position < terminatorPosition);
+}
+var { env } = process2;
+var flagForceColor;
+if (hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false") || hasFlag("color=never")) {
+  flagForceColor = 0;
+} else if (hasFlag("color") || hasFlag("colors") || hasFlag("color=true") || hasFlag("color=always")) {
+  flagForceColor = 1;
+}
+function hasNumericForceColor() {
+  return /^\d+$/.test(env.FORCE_COLOR);
+}
+function envForceColor() {
+  if (!("FORCE_COLOR" in env)) {
+    return;
+  }
+  if (env.FORCE_COLOR === "false") {
+    return 0;
+  }
+  if (env.FORCE_COLOR === "true" || env.FORCE_COLOR.length === 0) {
+    return 1;
+  }
+  if (!hasNumericForceColor()) {
+    return;
+  }
+  return Math.min(Number.parseInt(env.FORCE_COLOR, 10), 3);
+}
+function translateLevel(level) {
+  if (level === 0) {
+    return false;
+  }
+  return {
+    level,
+    hasBasic: true,
+    has256: level >= 2,
+    has16m: level >= 3
+  };
+}
+function _supportsColor(haveStream, { streamIsTTY, sniffFlags = true } = {}) {
+  const noFlagForceColor = envForceColor();
+  if (noFlagForceColor !== undefined) {
+    flagForceColor = noFlagForceColor;
+  }
+  const forceColor = sniffFlags ? flagForceColor : noFlagForceColor;
+  if (forceColor === 0) {
+    return 0;
+  }
+  if (sniffFlags) {
+    if (hasFlag("color=16m") || hasFlag("color=full") || hasFlag("color=truecolor")) {
+      return 3;
+    }
+    if (hasFlag("color=256")) {
+      return 2;
+    }
+  }
+  if (forceColor !== undefined && hasNumericForceColor()) {
+    return forceColor;
+  }
+  if ("TF_BUILD" in env && "AGENT_NAME" in env) {
+    return 1;
+  }
+  if (haveStream && !streamIsTTY && forceColor === undefined) {
+    return 0;
+  }
+  const min = forceColor || 0;
+  if (env.TERM === "dumb") {
+    return min;
+  }
+  if (process2.platform === "win32") {
+    const osRelease = os.release().split(".");
+    if (Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
+      return Number(osRelease[2]) >= 14931 ? 3 : 2;
+    }
+    return 1;
+  }
+  if ("CI" in env) {
+    if (["GITHUB_ACTIONS", "GITEA_ACTIONS", "CIRCLECI"].some((key) => (key in env))) {
+      return 3;
+    }
+    if (["TRAVIS", "APPVEYOR", "GITLAB_CI", "BUILDKITE", "DRONE"].some((sign) => (sign in env)) || env.CI_NAME === "codeship") {
+      return 1;
+    }
+    return min;
+  }
+  if ("TEAMCITY_VERSION" in env) {
+    return /^(?:9\.0*[1-9]\d*\.|\d{2,}\.)/.test(env.TEAMCITY_VERSION) ? 1 : 0;
+  }
+  if (env.COLORTERM === "truecolor") {
+    return 3;
+  }
+  if (env.TERM === "xterm-kitty") {
+    return 3;
+  }
+  if (env.TERM === "xterm-ghostty") {
+    return 3;
+  }
+  if (env.TERM === "wezterm") {
+    return 3;
+  }
+  if ("TERM_PROGRAM" in env) {
+    const version = Number.parseInt((env.TERM_PROGRAM_VERSION || "").split(".", 1)[0], 10);
+    switch (env.TERM_PROGRAM) {
+      case "iTerm.app": {
+        return version >= 3 ? 3 : 2;
+      }
+      case "Apple_Terminal": {
+        return 2;
+      }
+    }
+  }
+  if (/-256(?:color)?$/i.test(env.TERM)) {
+    return 2;
+  }
+  if (/^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/i.test(env.TERM)) {
+    return 1;
+  }
+  if ("COLORTERM" in env) {
+    return 1;
+  }
+  return min;
+}
+function createSupportsColor(stream, options = {}) {
+  const level = _supportsColor(stream, {
+    streamIsTTY: stream && stream.isTTY,
+    ...options
+  });
+  return translateLevel(level);
+}
+var supportsColor = {
+  stdout: createSupportsColor({ isTTY: tty.isatty(1) }),
+  stderr: createSupportsColor({ isTTY: tty.isatty(2) })
+};
+var supports_color_default = supportsColor;
+
+// node_modules/chalk/source/index.js
+var { stdout: stdoutColor, stderr: stderrColor } = supports_color_default;
+var GENERATOR = Symbol("GENERATOR");
+var STYLER = Symbol("STYLER");
+var IS_EMPTY = Symbol("IS_EMPTY");
+var LEVEL = Symbol("LEVEL");
+var styles2 = Object.create(null);
+var assertValidLevel = (level) => {
+  if (!Number.isSafeInteger(level) || level < 0 || level > 3) {
+    throw new Error("The `level` should be an integer from 0 to 3");
+  }
+};
+var levelDescriptor = {
+  enumerable: true,
+  get() {
+    return this[LEVEL];
+  },
+  set(level) {
+    assertValidLevel(level);
+    this[LEVEL] = level;
+  }
+};
+var applyOptions = (object, options = {}) => {
+  if (options.level !== undefined) {
+    assertValidLevel(options.level);
+  }
+  const colorLevel = stdoutColor ? stdoutColor.level : 0;
+  object[LEVEL] = options.level === undefined ? colorLevel : options.level;
+};
+var chalkFactory = (options) => {
+  const chalk = (...strings) => strings.join(" ");
+  applyOptions(chalk, options);
+  Object.setPrototypeOf(chalk, createChalk.prototype);
+  return chalk;
+};
+function createChalk(options) {
+  return chalkFactory(options);
+}
+Object.setPrototypeOf(createChalk.prototype, Function.prototype);
+for (const [styleName, style] of Object.entries(ansi_styles_default)) {
+  styles2[styleName] = {
+    get() {
+      const builder = createBuilder(this, createStyler(style.open, style.close, this[STYLER]), this[IS_EMPTY]);
+      Object.defineProperty(this, styleName, { value: builder });
+      return builder;
+    }
+  };
+}
+styles2.visible = {
+  get() {
+    const builder = createBuilder(this, this[STYLER], true);
+    Object.defineProperty(this, "visible", { value: builder });
+    return builder;
+  }
+};
+var createModelConverters = (model, type) => {
+  const style = ansi_styles_default[type];
+  if (model === "rgb") {
+    const ansi = (red, green, blue) => style.ansi(ansi_styles_default.rgbToAnsi(red, green, blue));
+    const ansi256 = (red, green, blue) => style.ansi256(ansi_styles_default.rgbToAnsi256(red, green, blue));
+    return [ansi, ansi, ansi256, style.ansi16m];
+  }
+  if (model === "hex") {
+    const ansi = (hex) => style.ansi(ansi_styles_default.hexToAnsi(hex));
+    const ansi256 = (hex) => style.ansi256(ansi_styles_default.hexToAnsi256(hex));
+    return [ansi, ansi, ansi256, (hex) => style.ansi16m(...ansi_styles_default.hexToRgb(hex))];
+  }
+  const ansi = (code) => style.ansi(ansi_styles_default.ansi256ToAnsi(code));
+  return [ansi, ansi, style.ansi256, style.ansi256];
+};
+var usedModels = ["rgb", "hex", "ansi256"];
+for (const model of usedModels) {
+  const capitalizedModel = model[0].toUpperCase() + model.slice(1);
+  for (const [styleName, type] of [
+    [model, "color"],
+    ["bg" + capitalizedModel, "bgColor"],
+    ["underline" + capitalizedModel, "underlineColor"]
+  ]) {
+    const { close } = ansi_styles_default[type];
+    const converters = createModelConverters(model, type);
+    styles2[styleName] = {
+      get() {
+        const styleFunction = function(first, second, third) {
+          const open = converters[this.level](first, second, third);
+          return createBuilder(this, createStyler(open, close, this[STYLER]), this[IS_EMPTY]);
+        };
+        Object.defineProperty(this, styleName, { value: styleFunction });
+        return styleFunction;
+      }
+    };
+  }
+}
+var proto = Object.defineProperties(() => {}, {
+  ...styles2,
+  level: {
+    enumerable: true,
+    get() {
+      return this[GENERATOR].level;
+    },
+    set(level) {
+      this[GENERATOR].level = level;
+    }
+  }
+});
+var createStyler = (open, close, parent) => {
+  let openAll;
+  let closeAll;
+  if (parent === undefined) {
+    openAll = open;
+    closeAll = close;
+  } else {
+    openAll = parent.openAll + open;
+    closeAll = close + parent.closeAll;
+  }
+  return {
+    open,
+    close,
+    openAll,
+    closeAll,
+    parent
+  };
+};
+var createBuilder = (self, _styler, _isEmpty) => {
+  const builder = (...arguments_) => {
+    if (arguments_.length === 1) {
+      return applyStyle(builder, "" + arguments_[0]);
+    }
+    if (arguments_.length === 2) {
+      return applyStyle(builder, `${arguments_[0] ?? ""} ${arguments_[1] ?? ""}`);
+    }
+    return applyStyle(builder, arguments_.join(" "));
+  };
+  Object.setPrototypeOf(builder, proto);
+  builder[GENERATOR] = self[GENERATOR] ?? self;
+  builder[STYLER] = _styler;
+  builder[IS_EMPTY] = _isEmpty;
+  return builder;
+};
+var applyStyle = (self, string) => {
+  if (self[GENERATOR][LEVEL] <= 0 || !string) {
+    return self[IS_EMPTY] ? "" : string;
+  }
+  let styler = self[STYLER];
+  if (styler === undefined) {
+    return string;
+  }
+  const { openAll, closeAll } = styler;
+  if (string.includes("\x1B")) {
+    while (styler !== undefined) {
+      string = stringReplaceAll(string, styler.close, styler.open);
+      styler = styler.parent;
+    }
+  }
+  const lfIndex = string.indexOf(`
+`);
+  if (lfIndex !== -1) {
+    string = stringEncaseCRLFWithFirstIndex(string, closeAll, openAll, lfIndex);
+  }
+  return openAll + string + closeAll;
+};
+Object.defineProperties(createChalk.prototype, { ...styles2, level: levelDescriptor });
+var chalk = createChalk();
+var chalkStderr = createChalk({ level: stderrColor ? stderrColor.level : 0 });
+var source_default = chalk;
+
+// index.ts
+import { dirname as dirname2 } from "path";
+import { parseArgs } from "util";
+// ../plugins/xnd/.claude-plugin/plugin.json
+var plugin_default = {
+  name: "xnd",
+  description: "\uD83E\uDD81 XANDERIA Knowledge Base \u2014 portable OKF bundle maintenance, deep codebase review, and plugin lifecycle skills.",
+  version: "1.0.0",
+  author: {
+    name: "Alex Grafe",
+    url: "https://xanderia.one"
+  },
+  homepage: "https://github.com/xanderia/agent-suite",
+  repository: "https://github.com/xanderia/agent-suite",
+  license: "MIT"
+};
+
+// Commands/Format.ts
+import { readFileSync as readFileSync2, writeFileSync } from "fs";
+import { join as join2, relative as relative2, resolve as resolve2 } from "path";
+
+// Config.ts
+import { readFileSync } from "fs";
+import { dirname, join, relative, resolve } from "path";
+function findConfiguration(ProjectRoot, Explicit) {
+  let Path;
+  if (Explicit !== undefined) {
+    Path = relative(ProjectRoot, resolve(Explicit));
+  } else {
+    const Found = ["_Configuration_/Configuration.yaml", "*/_Configuration_/Configuration.yaml"].flatMap((Pattern) => [...new Bun.Glob(Pattern).scanSync({ cwd: ProjectRoot, onlyFiles: true })]).sort();
+    if (Found.length === 0) {
+      return { Configuration: null, Error: null };
+    }
+    if (Found.length > 1) {
+      return { Configuration: null, Error: `found ${Found.length} bundle configurations (${Found.join(", ")}): name one with --config` };
+    }
+    Path = Found[0];
+  }
+  let Raw;
+  try {
+    Raw = Bun.YAML.parse(readFileSync(join(ProjectRoot, Path), "utf-8")) ?? {};
+  } catch (Problem) {
+    return { Configuration: null, Error: `cannot read ${Path}: ${Problem instanceof Error ? Problem.message : Problem}` };
+  }
+  const Root = typeof Raw["layout"]?.["root"] === "string" ? Raw["layout"]["root"] : dirname(dirname(Path));
+  return { Configuration: { Path, Root, Raw }, Error: null };
+}
+function getList(Value) {
+  return Array.isArray(Value) ? Value.filter((Entry) => typeof Entry === "string") : [];
+}
+function getZoneGlobs(Configuration, Zone) {
+  return getList(Configuration.Raw["zones"]?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith("**/") ? Pattern : join(Configuration.Root, Pattern)));
+}
+
+// Commands/Format.ts
+var DefaultRules = {
+  Wrapping: "preserve",
+  Tree: "preserve",
+  HeadingSpacing: null,
+  HeadingCase: "preserve",
+  ProperNouns: [],
+  BoldTitles: "allow",
+  Tables: null,
+  DateFormat: null
+};
+var _Module_ = {
+  Config: {
+    HeadingMaxCapitalRun: 3,
+    HeadingFunctionWords: new Set(("An The And But Or Nor For So Yet As At By In Of On To Up Is Are Was Were Be Been Am Not No Do Does Did " + "Has Have Had Can Could May Might Must Shall Should Will Would What How Why When Where Who Which This That " + "These Those It Its Your Our Their We You They All Any Each Every Both Some Such Only Also Just Even Still " + "Very More Most Much Many Few Other Another Same Before After During Without Within Between Against Across " + "Through Into Onto Upon From With About Above Below Over Under Per Via Than Then There Here Once Again " + "Always Never Nothing Something Everything Else Exactly Really Actually Already Instead Rather Whether " + "While Until Unless Because Since If Though Although").split(" "))
+  },
+  Patterns: {
+    Heading: /^ {0,3}(#{1,6})(\s+.*|\s*)$/,
+    Fence: /^\s*(`{3,}|~{3,})/,
+    ListItem: /^\s*([-*+]|\d{1,9}[.)])(\s+|$)/,
+    Blockquote: /^\s*>/,
+    Table: /^\s*\|/,
+    BoldTitleBullet: /^\s*(?:[-*+]|\d{1,9}[.)])\s+(?:\[[^\]]+\]\s+)?\*\*[^*]*?(?:[.!?]\*\*|\*\*\s*(?:\u2014|\u2013|,(?!\s*\*\*)))/,
+    HTML: /^\s*<[!/?a-zA-Z]/,
+    ThematicBreak: /^ {0,3}([-*_])(\s*\1){2,}\s*$/,
+    SetextUnderline: /^ {0,3}(=+|-+)\s*$/,
+    LinkDefinition: /^\s*\[[^\]]+\]:\s/,
+    HardBreak: /( {2,}|\\|<br\s*\/?>)$/,
+    ISODate: /(?<![\w./#@:-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-]|\.\w|:\d)/g,
+    InlineVerbatim: /(`+)[\s\S]*?\1|\]\((?:[^()]|\([^()]*\))*\)|<!--.*?-->|<[^>\s]+>|https?:\/\/[^\s)>\]]+/g
+  }
+};
+function getVerbatimMask(Lines) {
+  const Mask = new Array(Lines.length).fill(false);
+  let FenceMarker = null;
+  let isInComment = false;
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Line = Lines[Index].replace(/^(\s*>)+/, "");
+    if (FenceMarker !== null) {
+      Mask[Index] = true;
+      const Close = Line.match(/^\s*(`{3,}|~{3,})\s*$/);
+      if (Close && Close[1][0] === FenceMarker[0] && Close[1].length >= FenceMarker.length) {
+        FenceMarker = null;
+      }
+      continue;
+    }
+    if (isInComment) {
+      Mask[Index] = true;
+      if (Line.includes("-->")) {
+        isInComment = false;
+      }
+      continue;
+    }
+    const Open = Line.match(_Module_.Patterns.Fence);
+    if (Open) {
+      Mask[Index] = true;
+      FenceMarker = Open[1];
+      continue;
+    }
+    if (/^\s*<!--/.test(Line) && !Line.includes("-->")) {
+      Mask[Index] = true;
+      isInComment = true;
+    }
+  }
+  return Mask;
+}
+function getHeadingLevel(Line) {
+  const Match = Line.match(_Module_.Patterns.Heading);
+  return Match ? Match[1].length : 0;
+}
+function isBlockStart(Text) {
+  const P = _Module_.Patterns;
+  return P.Heading.test(Text) || P.Fence.test(Text) || P.ListItem.test(Text) || P.Blockquote.test(Text) || P.Table.test(Text) || P.HTML.test(Text) || P.ThematicBreak.test(Text) || P.SetextUnderline.test(Text) || P.LinkDefinition.test(Text);
+}
+function isBlockEnd(Text) {
+  const P = _Module_.Patterns;
+  return P.Heading.test(Text) || P.Table.test(Text) || P.HTML.test(Text) || P.ThematicBreak.test(Text) || P.SetextUnderline.test(Text) || P.LinkDefinition.test(Text) || P.HardBreak.test(Text);
+}
+function getIndent(Line) {
+  return (Line.match(/^[ \t]*/)?.[0] ?? "").replace(/\t/g, "    ").length;
+}
+function unwrapLines(Lines) {
+  const Mask = getVerbatimMask(Lines);
+  const Output = [];
+  let isLastJoinable = false;
+  let isInIndentedCode = false;
+  let isInTable = false;
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Line = Lines[Index];
+    if (Mask[Index] || Line.trim() === "") {
+      Output.push(Line);
+      isLastJoinable = false;
+      isInIndentedCode = isInIndentedCode && !Mask[Index];
+      isInTable = false;
+      continue;
+    }
+    if (_Module_.Patterns.Table.test(Line)) {
+      isInTable = true;
+    } else if (isInTable) {
+      Output.push(Line);
+      isLastJoinable = false;
+      continue;
+    }
+    const Indent = getIndent(Line);
+    if (isInIndentedCode && Indent >= 4) {
+      Output.push(Line);
+      continue;
+    }
+    isInIndentedCode = false;
+    const isAfterBlank = Output.length === 0 || Output[Output.length - 1].trim() === "";
+    const LastContent = [...Output].reverse().find((Text) => Text.trim() !== "") ?? "";
+    const isInList = _Module_.Patterns.ListItem.test(LastContent) || getIndent(LastContent) >= 2;
+    if (isAfterBlank && Indent >= 4 && !isInList) {
+      Output.push(Line);
+      isInIndentedCode = true;
+      isLastJoinable = false;
+      continue;
+    }
+    const Previous = Output[Output.length - 1] ?? "";
+    const isPreviousQuote = _Module_.Patterns.Blockquote.test(Previous);
+    const isQuote = _Module_.Patterns.Blockquote.test(Line);
+    const PreviousContent = isPreviousQuote ? Previous.replace(/^\s*>\s?/, "") : Previous;
+    const Content = isQuote ? Line.replace(/^\s*>\s?/, "") : Line;
+    const isOverIndented = !_Module_.Patterns.ListItem.test(PreviousContent) && getIndent(Content) >= getIndent(PreviousContent) + 4;
+    const isJoinable = isLastJoinable && isPreviousQuote === isQuote && PreviousContent.trim() !== "" && Content.trim() !== "" && !isOverIndented && !isBlockEnd(PreviousContent) && !isBlockStart(Content);
+    if (isJoinable) {
+      Output[Output.length - 1] = Previous.replace(/\s+$/, "") + " " + Content.trim();
+    } else {
+      Output.push(Line);
+    }
+    isLastJoinable = true;
+  }
+  return Output;
+}
+function normalizeTitle(Text) {
+  return Text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function promoteHeadings(Lines, Title) {
+  const Unchanged = { Lines, Note: null };
+  const Mask = getVerbatimMask(Lines);
+  const Headings = [];
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Level = Mask[Index] ? 0 : getHeadingLevel(Lines[Index]);
+    if (Level > 0) {
+      Headings.push({ Index, Level });
+    }
+  }
+  const Roots = Headings.filter((Heading) => Heading.Level === 1);
+  if (Roots.length > 1 || Headings.length < 2) {
+    return Unchanged;
+  }
+  let Root = null;
+  let Rest = Headings;
+  if (Roots.length === 1) {
+    const RootText = Lines[Roots[0].Index].replace(/^\s*#+\s*/, "");
+    const A = normalizeTitle(RootText);
+    const B = normalizeTitle(Title);
+    const isFirstLine = Lines.slice(0, Roots[0].Index).every((Line) => Line.trim() === "");
+    const isTitle = isFirstLine || A !== "" && B !== "" && (A.includes(B) || B.includes(A));
+    if (Headings[0].Level !== 1 || !isTitle) {
+      return { Lines, Note: `only one \`#\` heading ("${RootText}"): restructure into a bushy tree by hand` };
+    }
+    Root = Headings[0];
+    Rest = Headings.slice(1);
+  }
+  const MinLevel = Math.min(...Rest.map((Heading) => Heading.Level));
+  const Shift = MinLevel - 1;
+  if (Shift < 1) {
+    return Unchanged;
+  }
+  const hasRootIntro = Root !== null && Lines.slice(Root.Index + 1, Rest[0].Index).some((Line) => Line.trim() !== "");
+  const ResultRoots = (hasRootIntro ? 1 : 0) + Rest.filter((Heading) => Heading.Level === MinLevel).length;
+  if (ResultRoots < 2) {
+    const RootText = Root !== null ? Lines[Root.Index].replace(/^\s*#+\s*/, "") : Lines[Rest[0].Index].replace(/^\s*#+\s*/, "");
+    return { Lines, Note: `only one top-level branch ("${RootText}"): restructure into a bushy tree by hand` };
+  }
+  const Output = [...Lines];
+  for (const Heading of Rest) {
+    Output[Heading.Index] = Output[Heading.Index].replace(/^( {0,3})#+/, (_Match, Indent) => Indent + "#".repeat(Heading.Level - Shift));
+  }
+  if (Root !== null) {
+    const NextIndex = Rest[0].Index;
+    const hasIntro = Output.slice(Root.Index + 1, NextIndex).some((Line) => Line.trim() !== "");
+    if (!hasIntro) {
+      Output.splice(Root.Index, NextIndex - Root.Index);
+    }
+  }
+  return { Lines: Output, Note: null };
+}
+function spaceHeadings(Lines, hasFrontMatter, Spacing) {
+  const Mask = getVerbatimMask(Lines);
+  const Output = [];
+  let PreviousContentLine = null;
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Line = Lines[Index];
+    const Level = Mask[Index] ? 0 : getHeadingLevel(Line);
+    if (Level === 0) {
+      Output.push(Line);
+      if (Line.trim() !== "") {
+        PreviousContentLine = Line;
+      }
+      continue;
+    }
+    while (Output.length > 0 && Output[Output.length - 1].trim() === "") {
+      Output.pop();
+    }
+    let BlanksAbove = Level <= 2 ? Spacing : 1;
+    if (Level === 2 && PreviousContentLine !== null && !Mask[Index] && getHeadingLevel(PreviousContentLine) === 1) {
+      BlanksAbove = 1;
+    }
+    if (Output.length === 0 && !hasFrontMatter) {
+      BlanksAbove = 0;
+    }
+    for (let Count = 0;Count < BlanksAbove; Count++) {
+      Output.push("");
+    }
+    Output.push(Line);
+    PreviousContentLine = Line;
+    let Next = Index + 1;
+    while (Next < Lines.length && Lines[Next].trim() === "") {
+      Next++;
+    }
+    if (Next < Lines.length && (Mask[Next] || getHeadingLevel(Lines[Next]) === 0)) {
+      Output.push("");
+    }
+    Index = Next - 1;
+  }
+  return Output;
+}
+function formatDates(Lines, Options) {
+  if (Options.DateFormat === null || Options.DateFormat === "YYYY-MM-DD") {
+    return Lines;
+  }
+  const Format = Options.DateFormat;
+  const Mask = getVerbatimMask(Lines);
+  const Output = [...Lines];
+  let isInIndentedCode = false;
+  let LastContent = "";
+  const rewriteProse = (Text) => Text.replace(_Module_.Patterns.ISODate, (_Match, Year, Month, Day) => Format.replace("YYYY", Year).replace("MM", Month).replace("DD", Day));
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Line = Lines[Index];
+    if (Mask[Index]) {
+      isInIndentedCode = false;
+      continue;
+    }
+    if (Line.trim() === "") {
+      continue;
+    }
+    const Indent = getIndent(Line);
+    const isAfterBlank = Index === 0 || Lines[Index - 1].trim() === "";
+    const isInList = _Module_.Patterns.ListItem.test(LastContent) || getIndent(LastContent) >= 2;
+    isInIndentedCode = Indent >= 4 && (isInIndentedCode || isAfterBlank && !isInList);
+    LastContent = Line;
+    if (isInIndentedCode || Options.isLog && getHeadingLevel(Line) > 0) {
+      continue;
+    }
+    let Result = "";
+    let Position = 0;
+    for (const Match of Line.matchAll(_Module_.Patterns.InlineVerbatim)) {
+      Result += rewriteProse(Line.slice(Position, Match.index)) + Match[0];
+      Position = Match.index + Match[0].length;
+    }
+    Output[Index] = Result + rewriteProse(Line.slice(Position));
+  }
+  return Output;
+}
+function findWideTables(Lines, LineOffset, Limits) {
+  const Mask = getVerbatimMask(Lines);
+  const Findings = [];
+  const getCells = (Row) => Row.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((Cell) => Cell.trim());
+  for (let Index = 0;Index < Lines.length; Index++) {
+    if (Mask[Index] || !_Module_.Patterns.Table.test(Lines[Index]) || Index > 0 && _Module_.Patterns.Table.test(Lines[Index - 1]) && !Mask[Index - 1]) {
+      continue;
+    }
+    let End = Index;
+    while (End + 1 < Lines.length && !Mask[End + 1] && _Module_.Patterns.Table.test(Lines[End + 1])) {
+      End++;
+    }
+    const Rows = Lines.slice(Index, End + 1).filter((Row) => !/^\s*\|?\s*:?-{3,}/.test(Row));
+    const Columns = getCells(Rows[0]).length;
+    const LongestCell = Math.max(0, ...Rows.flatMap(getCells).map((Cell) => Cell.replace(/[`*_]/g, "").split(/\s+/).filter(Boolean).length));
+    const Reasons = [];
+    if (Columns > Limits.MaxColumns) {
+      Reasons.push(`${Columns} columns`);
+    }
+    if (LongestCell > Limits.MaxWordsPerCell) {
+      Reasons.push(`a cell with ${LongestCell} words`);
+    }
+    if (Reasons.length > 0) {
+      Findings.push({ Line: Index + 1 + LineOffset, Kind: "table", Message: `table with ${Reasons.join(" and ")}: use headings or a \`- **Key**: \u2026\` list` });
+    }
+    let After = End + 1;
+    while (After < Lines.length && !Mask[After] && Lines[After].trim() !== "" && !_Module_.Patterns.Table.test(Lines[After])) {
+      After++;
+    }
+    if (After > End + 1) {
+      Findings.push({ Line: End + 2 + LineOffset, Kind: "table", Message: "text glued to the table above renders as table rows: add an empty line before it" });
+    }
+    Index = End;
+  }
+  return Findings;
+}
+function findHeadingStyle(Lines, LineOffset, Rules) {
+  const Mask = getVerbatimMask(Lines);
+  const Findings = [];
+  for (let Index = 0;Index < Lines.length; Index++) {
+    if (Mask[Index]) {
+      continue;
+    }
+    if (Rules.BoldTitles === "report" && _Module_.Patterns.BoldTitleBullet.test(Lines[Index])) {
+      Findings.push({ Line: Index + 1 + LineOffset, Kind: "bold-title", Message: "bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for `- **Key**: value`" });
+    }
+    if (Rules.HeadingCase === "sentence" && getHeadingLevel(Lines[Index]) > 0 && isTitleCase(Lines[Index].replace(/^\s*#+\s*/, ""), Rules.ProperNouns)) {
+      Findings.push({ Line: Index + 1 + LineOffset, Kind: "heading-case", Message: "heading looks like Title Case: use sentence case, keep proper nouns" });
+    }
+  }
+  return Findings;
+}
+function isTitleCase(Text, ProperNouns) {
+  let Plain = Text.replace(/`[^`]*`|\[[^\]]*\]\([^)]*\)|"[^"]*"|\u201C[^\u201D]*\u201D/g, " ");
+  for (const Name of ProperNouns) {
+    Plain = Plain.split(Name).join(" ");
+  }
+  for (const Clause of Plain.split(/[:,\u2014\u2013\u2192(\u00B7]|\s-\s|[.?!]\s/)) {
+    const Words = Clause.split(/\s+/).map((Word) => Word.replace(/^[^A-Za-z]+|[^A-Za-z'\u2019]+$/g, "")).filter(Boolean);
+    let Run = 0;
+    for (const Word of Words.slice(1)) {
+      if (_Module_.Config.HeadingFunctionWords.has(Word)) {
+        return true;
+      }
+      Run = /^[A-Z][a-z'\u2019]+$/.test(Word) ? Run + 1 : 0;
+      if (Run >= _Module_.Config.HeadingMaxCapitalRun) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function formatMarkdown(Content, Options = { ...DefaultRules, isLog: false }) {
+  const Match = Content.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/);
+  const FrontMatter = Match ? Match[0] : "";
+  const Title = (FrontMatter.match(/^title:\s*["']?(.*?)["']?\s*$/m)?.[1] ?? "").trim();
+  let TreeNote = null;
+  let Lines = Content.slice(FrontMatter.length).split(`
+`);
+  if (Options.Wrapping === "never") {
+    Lines = unwrapLines(Lines);
+  }
+  if (Options.Tree === "bushy" && Title !== "") {
+    const Promoted = promoteHeadings(Lines, Title);
+    Lines = Promoted.Lines;
+    TreeNote = Promoted.Note;
+  }
+  if (Options.HeadingSpacing !== null) {
+    Lines = spaceHeadings(Lines, FrontMatter !== "", Options.HeadingSpacing);
+  }
+  Lines = formatDates(Lines, Options);
+  while (Lines.length > 0 && Lines[Lines.length - 1].trim() === "") {
+    Lines.pop();
+  }
+  const FrontMatterLineCount = FrontMatter === "" ? 0 : FrontMatter.replace(/\n$/, "").split(`
+`).length;
+  const Findings = [...Options.Tables ? findWideTables(Lines, FrontMatterLineCount, Options.Tables) : [], ...findHeadingStyle(Lines, FrontMatterLineCount, Options)];
+  if (TreeNote !== null) {
+    Findings.unshift({ Line: FrontMatterLineCount + 1, Kind: "tree", Message: TreeNote });
+  }
+  return {
+    Content: FrontMatter + Lines.join(`
+`) + `
+`,
+    Findings
+  };
+}
+function readFormatConfig(Configuration) {
+  const Rules = { ...DefaultRules };
+  const Formatting = Configuration.Raw["formatting"] ?? {};
+  const Prose = Formatting["prose"] ?? {};
+  const Problems = [];
+  const isSet = (Value) => Value !== undefined && Value !== null;
+  const readChoice = (Key, Value, Choices, Fallback) => {
+    if (!isSet(Value)) {
+      return Fallback;
+    }
+    if (!Choices.includes(Value)) {
+      Problems.push(`formatting.prose.${Key} is \`${Value}\`; expected ${Choices.map((Choice) => `\`${Choice}\``).join(" or ")}, in ${Configuration.Path}`);
+      return Fallback;
+    }
+    return Value;
+  };
+  const isCount = (Value) => typeof Value === "number" && Number.isInteger(Value) && Value >= 0;
+  if (typeof Prose["wrapping"] === "number") {
+    Problems.push(`formatting.prose.wrapping is ${Prose["wrapping"]}: hard-wrapping at a column is not implemented; set \`never\` or \`preserve\` in ${Configuration.Path}`);
+  } else if (isSet(Prose["wrapping"]) && Prose["wrapping"] !== "never" && Prose["wrapping"] !== "preserve") {
+    Problems.push(`formatting.prose.wrapping is \`${Prose["wrapping"]}\`; expected \`never\`, \`preserve\` or a column width, in ${Configuration.Path}`);
+  } else {
+    Rules.Wrapping = Prose["wrapping"] ?? Rules.Wrapping;
+  }
+  const Headings = Prose["headings"] ?? {};
+  Rules.Tree = readChoice("headings.tree", Headings["tree"], ["bushy", "preserve"], Rules.Tree);
+  Rules.HeadingCase = readChoice("headings.case", Headings["case"], ["sentence", "preserve"], Rules.HeadingCase);
+  Rules.ProperNouns = getList(Headings["proper_nouns"]);
+  if (isCount(Headings["spacing"])) {
+    Rules.HeadingSpacing = Headings["spacing"];
+  } else if (isSet(Headings["spacing"]) && Headings["spacing"] !== "preserve") {
+    Problems.push(`formatting.prose.headings.spacing is \`${Headings["spacing"]}\`; expected a number of empty lines or \`preserve\`, in ${Configuration.Path}`);
+  }
+  Rules.BoldTitles = readChoice("lists.bold_titles", Prose["lists"]?.["bold_titles"], ["report", "allow"], Rules.BoldTitles);
+  const Tables = Prose["tables"];
+  if (isSet(Tables)) {
+    if (isCount(Tables["max_columns"]) && isCount(Tables["max_words_per_cell"])) {
+      Rules.Tables = { MaxColumns: Tables["max_columns"], MaxWordsPerCell: Tables["max_words_per_cell"] };
+    } else {
+      Problems.push(`formatting.prose.tables needs \`max_columns\` and \`max_words_per_cell\` as numbers, or no key at all, in ${Configuration.Path}`);
+    }
+  }
+  Rules.DateFormat = typeof Configuration.Raw["naming"]?.["dates"] === "string" ? Configuration.Raw["naming"]["dates"] : null;
+  return {
+    Excluded: [...getList(Formatting["exclude"]).map((Pattern) => new Bun.Glob(Pattern)), ...getZoneGlobs(Configuration, "immutable"), ...getZoneGlobs(Configuration, "generated")],
+    Rules,
+    Error: Problems.length > 0 ? Problems.join(`
+`) : null
+  };
+}
+function listRepositoryMarkdown(ProjectRoot) {
+  const Result = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md", "*.mdx"], { cwd: ProjectRoot });
+  const Files = new Set(Result.stdout.toString().split("\x00").filter(Boolean));
+  return [...Files].sort();
+}
+function formatFiles(ProjectRoot, Configuration, Paths, Options = {}) {
+  const c = source_default;
+  const Config = readFormatConfig(Configuration);
+  if (Config.Error !== null) {
+    console.error(Config.Error);
+    return 2;
+  }
+  const Targets = Paths.length > 0 ? Paths.map((Path) => relative2(ProjectRoot, resolve2(Path))) : listRepositoryMarkdown(ProjectRoot);
+  const Changed = [];
+  const Skipped = [];
+  const Findings = [];
+  for (const File of Targets) {
+    if (!/\.mdx?$/i.test(File) || File.startsWith("..")) {
+      continue;
+    }
+    if (Config.Excluded.some((Glob) => Glob.match(File))) {
+      Skipped.push(File);
+      continue;
+    }
+    const Original = readFileSync2(join2(ProjectRoot, File), "utf-8");
+    const Result = formatMarkdown(Original, { ...Config.Rules, isLog: /(^|\/)log\.md$/.test(File) });
+    const isChangeLog = /(^|\/)(log|CHANGELOG)\.md$/.test(File);
+    Findings.push(...Result.Findings.filter((Item) => !(isChangeLog && Item.Kind === "bold-title")).map((Item) => ({ File, ...Item })));
+    if (Result.Content !== Original) {
+      Changed.push(File);
+      if (!Options.Check) {
+        writeFileSync(join2(ProjectRoot, File), Result.Content);
+      }
+    }
+  }
+  if (Options.Hook) {
+    const HookFindings = Findings.filter((Item) => Item.Kind === "bold-title" || Item.Kind === "heading-case");
+    if (HookFindings.length === 0) {
+      return 0;
+    }
+    console.error("Formatted. Fix these by hand in the file you edited (an older file may have many: fix those in the sections you touched and tell the user about the rest):");
+    for (const Item of HookFindings) {
+      console.error(`${Item.File}:${Item.Line} \u2014 ${Item.Message}`);
+    }
+    console.error(`A heading-case finding on a proper noun is a false positive: add the name to formatting.prose.headings.proper_nouns in ${Configuration.Path}.`);
+    return 2;
+  }
+  console.log();
+  for (const File of Changed) {
+    console.log(`  ${Options.Check ? c.yellow("would format") : c.green("formatted")}  ${File}`);
+  }
+  for (const Item of Findings) {
+    console.log(`  ${c.cyan("by hand")}  ${Item.File}:${Item.Line} \u2014 ${Item.Message}`);
+  }
+  console.log();
+  console.log(`  ${Targets.length - Skipped.length} file(s) checked, ${Changed.length} ${Options.Check ? "not formatted" : "formatted"}, ${Findings.length} finding(s) to fix by hand, ${Skipped.length} skipped (immutable, generated or excluded)`);
+  console.log();
+  return Options.Check && Changed.length > 0 ? 1 : 0;
+}
+
+// Commands/Verify.ts
+import { readdirSync, readFileSync as readFileSync3 } from "fs";
+import { join as join3 } from "path";
+function getChalk() {
+  return source_default;
+}
+function getMarkdownFilesFromDir(dirPath) {
+  const files = [];
+  try {
+    const entries = readdirSync(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = join3(dirPath, entry.name);
+      if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+        files.push(fullPath);
+      } else if (entry.isDirectory()) {
+        files.push(...getMarkdownFilesFromDir(fullPath));
+      }
+    }
+    return files.sort();
+  } catch (error) {
+    return [];
+  }
+}
+function parseFrontmatter(content) {
+  if (!content.startsWith(`---
+`))
+    return null;
+  const end = content.indexOf(`
+---`, 3);
+  if (end === -1)
+    return null;
+  const fields = {};
+  for (const line of content.slice(4, end).split(`
+`)) {
+    const match = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/);
+    if (match)
+      fields[match[1]] = match[2].trim();
+  }
+  return { fields };
+}
+function parseTrustLifecycle(content) {
+  if (!content.startsWith(`---
+`))
+    return null;
+  const end = content.indexOf(`
+---`, 3);
+  if (end === -1)
+    return null;
+  const result = { verifiedActors: [], status: null, staleAfter: null };
+  let section = null;
+  for (const line of content.slice(4, end).split(`
+`)) {
+    const top = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/);
+    if (top) {
+      section = top[1];
+      if (section === "status")
+        result.status = top[2].trim() || null;
+      if (section === "stale_after")
+        result.staleAfter = top[2].trim() || null;
+      if (section === "verified") {
+        for (const m of top[2].matchAll(/by:\s*([^,}\]]+)/g))
+          result.verifiedActors.push(m[1].trim());
+      }
+      continue;
+    }
+    if (section === "verified") {
+      const by = line.match(/^\s*(?:-\s*)?by:\s*(.+)$/);
+      if (by)
+        result.verifiedActors.push(by[1].trim());
+    }
+  }
+  return result;
+}
+function deriveTrustTier(actors) {
+  if (actors.length === 0)
+    return "unverified";
+  if (actors.some((actor) => actor.startsWith("human:")))
+    return "human-reviewed";
+  return "machine-confirmed";
+}
+function readBundleConfig(configuration) {
+  const parsed = configuration.Raw;
+  return {
+    Path: configuration.Path,
+    Immutable: getZoneGlobs(configuration, "immutable"),
+    Types: getList(parsed["vocabulary"]?.["types"]),
+    BasePrompt: typeof parsed["layout"]?.["base_prompt"] === "string" ? parsed["layout"]["base_prompt"] : null,
+    Raw: parsed
+  };
+}
+function isImmutablePath(relPath, globs) {
+  return globs.some((glob) => glob.match(relPath));
+}
+function checkBasePromptDrift(projectRoot, config, issues) {
+  if (!config.BasePrompt)
+    return;
+  let content;
+  try {
+    content = readFileSync3(join3(projectRoot, config.BasePrompt), "utf-8");
+  } catch {
+    issues.push({ file: config.Path, message: `layout.base_prompt points at a file that does not exist: ${config.BasePrompt}`, level: "error", rule: "house", immutable: false });
+    return;
+  }
+  const section = content.match(/^#{1,2} Bundle Configuration$[\s\S]*?(?=^#{1,2} |(?![\s\S]))/m)?.[0];
+  if (!section) {
+    issues.push({ file: config.BasePrompt, message: "base prompt has no `Bundle Configuration` section (`#` or `##`) to check against Configuration.yaml", level: "warning", rule: "house", immutable: false });
+    return;
+  }
+  const declared = [
+    ["spec.sha", config.Raw["spec"]?.["sha"]],
+    ["layout.root", config.Raw["layout"]?.["root"]],
+    ["layout.metadata_dir", config.Raw["layout"]?.["metadata_dir"]],
+    ["naming.files", config.Raw["naming"]?.["files"]],
+    ["naming.folders", config.Raw["naming"]?.["folders"]],
+    ["naming.dates", config.Raw["naming"]?.["dates"]],
+    ["formatting.prose.wrapping", config.Raw["formatting"]?.["prose"]?.["wrapping"]],
+    ["verifier", config.Raw["verifier"]]
+  ];
+  for (const [key, value] of declared) {
+    if (value === undefined || value === null)
+      continue;
+    if (!section.includes(`\`${value}\``)) {
+      issues.push({ file: config.BasePrompt, message: `out of date with Configuration.yaml \u2014 \`${key}\` is \`${value}\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    }
+  }
+}
+function checkLogHeadings(relFile, content, issues, immutable) {
+  const withoutCodeBlocks = content.replace(/```[\s\S]*?```/g, "");
+  for (const match of withoutCodeBlocks.matchAll(/^##\s+(\d\S*)/gm)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(match[1])) {
+      issues.push({ file: relFile, message: `log.md date heading \`${match[1]}\` is not ISO 8601 YYYY-MM-DD (OKF \xA77)`, level: "error", rule: "spec", immutable });
+    }
+  }
+}
+function checkRelativeLinks(fromDir, relFile, content, issues, level, immutable) {
+  const withoutCodeBlocks = content.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  const linkPattern = /\[[^\]]*\]\(((?:[^()]|\([^()]*\))+)\)/g;
+  let match;
+  while ((match = linkPattern.exec(withoutCodeBlocks)) !== null) {
+    let target = match[1].trim();
+    if (target.startsWith("http://") || target.startsWith("https://") || target.startsWith("#") || target.startsWith("mailto:"))
+      continue;
+    target = decodeURIComponent(target.split("#")[0]);
+    if (target === "")
+      continue;
+    try {
+      readdirSync(join3(fromDir, target), { withFileTypes: true });
+    } catch {
+      try {
+        readFileSync3(join3(fromDir, target));
+      } catch {
+        issues.push({ file: relFile, message: `broken link: ${match[1]}`, level, rule: "house", immutable });
+      }
+    }
+  }
+}
+async function verifyBundle(projectRoot, configuration, showTrust = false, strict = false) {
+  const c = getChalk();
+  const notesRoot = join3(projectRoot, configuration.Root);
+  const issues = [];
+  const config = readBundleConfig(configuration);
+  const allMarkdown = getMarkdownFilesFromDir(notesRoot);
+  const conceptCount = { value: 0 };
+  const tiers = { "human-reviewed": 0, "machine-confirmed": 0, unverified: 0 };
+  const todayStr = new Date().toISOString().slice(0, 10);
+  for (const filepath of allMarkdown) {
+    const relFile = filepath.replace(projectRoot + "/", "");
+    const immutable = isImmutablePath(relFile, config.Immutable);
+    const name = filepath.split("/").pop() ?? "";
+    const isReserved = name === "index.md" || name === "log.md";
+    const isBundleRootIndex = filepath === join3(notesRoot, "index.md");
+    const content = readFileSync3(filepath, "utf-8");
+    const frontmatter = parseFrontmatter(content);
+    const fromDir = filepath.slice(0, filepath.lastIndexOf("/"));
+    if (!isReserved) {
+      conceptCount.value++;
+      if (!frontmatter) {
+        issues.push({ file: relFile, message: "missing or unparseable YAML frontmatter", level: "error", rule: "spec", immutable });
+      } else if (!frontmatter.fields["type"]) {
+        issues.push({ file: relFile, message: "frontmatter has no non-empty `type` field", level: "error", rule: "spec", immutable });
+      } else if (config.Types.length > 0 && !config.Types.includes(frontmatter.fields["type"])) {
+        issues.push({ file: relFile, message: `type \`${frontmatter.fields["type"]}\` is not in \`vocabulary.types\``, level: "warning", rule: "house", immutable });
+      }
+      if (frontmatter && !frontmatter.fields["description"]) {
+        issues.push({ file: relFile, message: "frontmatter has no `description` (index generation needs it)", level: "warning", rule: "house", immutable });
+      }
+      const trust = parseTrustLifecycle(content);
+      if (trust) {
+        tiers[deriveTrustTier(trust.verifiedActors)]++;
+        if (trust.status && !["draft", "stable", "deprecated"].includes(trust.status)) {
+          issues.push({ file: relFile, message: `status \`${trust.status}\` is not one of draft | stable | deprecated (OKF \xA75.4)`, level: "warning", rule: "house", immutable });
+        }
+        if (trust.staleAfter && trust.staleAfter < todayStr && trust.status !== "deprecated") {
+          issues.push({ file: relFile, message: `content past its stale_after date (${trust.staleAfter}) \u2014 re-verify`, level: "warning", rule: "house", immutable });
+        }
+      }
+    } else if (name === "index.md") {
+      if (frontmatter && !isBundleRootIndex) {
+        issues.push({ file: relFile, message: "index.md must not contain frontmatter (only the bundle root may declare okf_version)", level: "error", rule: "spec", immutable });
+      }
+      checkRelativeLinks(fromDir, relFile, content, issues, "error", immutable);
+      const body = frontmatter ? content.slice(content.indexOf(`
+---`, 3) + 4) : content;
+      for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith(".md") && entry.name !== "index.md" && entry.name !== "log.md") {
+          const encoded = encodeURIComponent(entry.name).replace(/%2F/g, "/");
+          if (!body.includes(entry.name) && !body.includes(encoded)) {
+            issues.push({ file: relFile, message: `directory file not listed in index: ${entry.name}`, level: "warning", rule: "house", immutable });
+          }
+        }
+      }
+    } else if (name === "log.md") {
+      if (frontmatter) {
+        issues.push({ file: relFile, message: "log.md must not contain frontmatter", level: "error", rule: "spec", immutable });
+      }
+      checkLogHeadings(relFile, content, issues, immutable);
+    }
+    if (!isReserved) {
+      checkRelativeLinks(fromDir, relFile, content, issues, "warning", immutable);
+    }
+  }
+  checkBasePromptDrift(projectRoot, config, issues);
+  const isSuppressed = (issue) => issue.immutable && issue.rule === "house";
+  const suppressed = issues.filter(isSuppressed);
+  const reported = strict ? issues : issues.filter((issue) => !isSuppressed(issue));
+  const errors = reported.filter((issue) => issue.level === "error");
+  const warnings = reported.filter((issue) => issue.level === "warning");
+  const label = (issue) => `${issue.immutable ? c.gray("[immutable] ") : ""}${issue.file} \u2014 ${issue.message}`;
+  for (const issue of errors)
+    console.log(c.red(`  \u2716 ${label(issue)}`));
+  for (const issue of warnings)
+    console.log(c.yellow(`  \u26A0 ${label(issue)}`));
+  console.log();
+  console.log(c.cyan(`  Checked ${allMarkdown.length} markdown files (${conceptCount.value} concepts)`));
+  if (errors.length === 0 && warnings.length === 0) {
+    console.log(c.green("  \u2713 Bundle is OKF-conformant, no warnings"));
+  } else {
+    console.log(errors.length > 0 ? c.red(`  \u2716 ${errors.length} error(s), ${warnings.length} warning(s)`) : c.yellow(`  \u26A0 0 errors, ${warnings.length} warning(s)`));
+  }
+  if (suppressed.length > 0 && !strict) {
+    console.log(c.gray(`  \xB7 ${suppressed.length} house-rule finding(s) suppressed in immutable zones \u2014 run with --strict to see them`));
+  }
+  console.log();
+  if (showTrust) {
+    const total = tiers["human-reviewed"] + tiers["machine-confirmed"] + tiers["unverified"];
+    console.log(c.cyan(`  Trust tiers \u2014 derived from \`verified\` only (${total} concepts):`));
+    console.log(c.green(`    human-reviewed:    ${tiers["human-reviewed"]}`));
+    console.log(c.yellow(`    machine-confirmed: ${tiers["machine-confirmed"]}`));
+    console.log(c.gray(`    unverified:        ${tiers["unverified"]}`));
+    console.log(c.gray("    (`verified` is added on human review, never bulk-stamped)"));
+    console.log();
+  }
+  return errors.length > 0 ? 1 : 0;
+}
+
+// index.ts
+var Usage = `xnd ${plugin_default.version} \u2014 OKF knowledge-bundle tools from the XANDERIA Agent Suite
+
+Usage:
+  xnd kb verify [--strict] [--trust]   Lint the bundle for OKF conformance and its house rules
+  xnd kb format [paths..] [--check]    Format Markdown by the bundle's formatting rules
+
+Options:
+  --strict           verify: also report house-rule findings inside immutable zones
+  --trust            verify: report the trust-tier distribution
+  --check            format: change nothing; exit 1 if a file is not formatted
+  --config <path>    The bundle's Configuration.yaml, if the repository has more than one
+  --hook             format: run as the plugin's PostToolUse hook, reading the hook's JSON on stdin
+  --version          Print the version and where this xnd runs from
+  --help             Print this help
+
+Without --config, xnd uses the one _Configuration_/Configuration.yaml at the repository
+root or one folder below it. Every formatting rule is off unless that file turns it on.`;
+function getGitRoot(Directory) {
+  const Result = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { cwd: Directory });
+  return Result.exitCode === 0 ? Result.stdout.toString().trim() : null;
+}
+async function runHook() {
+  let File;
+  try {
+    File = JSON.parse(await Bun.stdin.text())?.["tool_input"]?.["file_path"];
+  } catch {
+    return 0;
+  }
+  if (typeof File !== "string" || !/\.mdx?$/i.test(File) || File.includes("/node_modules/")) {
+    return 0;
+  }
+  const ProjectRoot = getGitRoot(dirname2(File));
+  if (ProjectRoot === null) {
+    return 0;
+  }
+  const Found = findConfiguration(ProjectRoot);
+  if (Found.Error !== null) {
+    console.error(`xnd kb format: ${Found.Error}`);
+    return 2;
+  }
+  if (Found.Configuration === null) {
+    return 0;
+  }
+  try {
+    return formatFiles(ProjectRoot, Found.Configuration, [File], { Hook: true });
+  } catch (Problem) {
+    console.error(`Markdown formatter failed on ${File}: ${Problem instanceof Error ? Problem.message : Problem}
+The edit itself is saved.`);
+    return 2;
+  }
+}
+function printHeader(Title) {
+  if (process.stdout.isTTY) {
+    console.log();
+    console.log(source_default.bold(`  ${Title}`));
+  }
+}
+async function main() {
+  const { values: Options, positionals: Positionals } = parseArgs({
+    args: Bun.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      strict: { type: "boolean" },
+      trust: { type: "boolean" },
+      check: { type: "boolean" },
+      config: { type: "string" },
+      hook: { type: "boolean" },
+      version: { type: "boolean" },
+      help: { type: "boolean", short: "h" }
+    }
+  });
+  const [Area, Action, ...Paths] = Positionals;
+  if (Options.version) {
+    console.log(`xnd ${plugin_default.version} (${Bun.main})`);
+    return 0;
+  }
+  if (Options.help || Area !== "kb" || Action !== "verify" && Action !== "format") {
+    console.log(Usage);
+    return Options.help ? 0 : 2;
+  }
+  if (Action === "format" && Options.hook) {
+    return runHook();
+  }
+  const ProjectRoot = getGitRoot();
+  if (ProjectRoot === null) {
+    console.error("xnd kb works inside a git repository: run it from the project that holds the bundle");
+    return 2;
+  }
+  const { Configuration, Error: Error2 } = findConfiguration(ProjectRoot, Options.config);
+  if (Error2 !== null) {
+    console.error(Error2);
+    return 2;
+  }
+  if (Action === "verify") {
+    if (Configuration === null) {
+      console.error("No _Configuration_/Configuration.yaml found, so the bundle root is unknown: run /xnd:kb-update to install one, or pass --config");
+      return 2;
+    }
+    printHeader("\uD83D\uDD0D OKF verification");
+    return verifyBundle(ProjectRoot, Configuration, Options.trust ?? false, Options.strict ?? false);
+  }
+  if (Configuration === null) {
+    console.log("No _Configuration_/Configuration.yaml found: no formatting rules, nothing to change");
+    return 0;
+  }
+  printHeader(Options.check ? "\uD83E\uDDF9 Markdown format check" : "\uD83E\uDDF9 Markdown format");
+  return formatFiles(ProjectRoot, Configuration, Paths, { Check: Options.check ?? false });
+}
+process.exitCode = await main();

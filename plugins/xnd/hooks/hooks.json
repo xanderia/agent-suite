@@ -1,0 +1,20 @@
+{
+    "description": "After a Markdown edit, format the file by the bundle's formatting rules (xnd kb format --hook). Silent unless a finding needs a rewrite; does nothing without a Configuration.yaml or without Bun.",
+    "hooks":
+    {
+        "PostToolUse":
+        [
+            {
+                "matcher": "Edit|Write|MultiEdit",
+                "hooks":
+                [
+                    {
+                        "type": "command",
+                        "command": "command -v bun >/dev/null 2>&1 || PATH=\"$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v bun >/dev/null 2>&1 || exit 0; exec bun \"${CLAUDE_PLUGIN_ROOT}/bin/xnd\" kb format --hook",
+                        "timeout": 30
+                    }
+                ]
+            }
+        ]
+    }
+}

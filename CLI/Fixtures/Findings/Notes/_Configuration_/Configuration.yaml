@@ -1,0 +1,12 @@
+layout:
+    root:                   "Notes"
+    metadata_dir:           "Notes"
+    base_prompt:            "Notes/Missing Prompt.md"
+
+vocabulary:
+    types:
+        - Fixture-Concept
+
+zones:
+    immutable:
+        - "**/_Archive_/**"

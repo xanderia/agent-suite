@@ -1,0 +1,5 @@
+formatting:
+    prose:
+        wrapping:           never
+naming:
+    dates:                  "DD.MM.YYYY"

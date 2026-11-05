@@ -1,0 +1,429 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`kb verify a conformant bundle 1`] = `
+"exit 0
+  Checked 6 markdown files (3 concepts)
+  ✓ Bundle is OKF-conformant, no warnings
+
+  Trust tiers — derived from \`verified\` only (3 concepts):
+    human-reviewed:    1
+    machine-confirmed: 1
+    unverified:        1
+    (\`verified\` is added on human review, never bulk-stamped)"
+`;
+
+exports[`kb verify every finding kind 1`] = `
+"exit 1
+  ✖ Notes/No Frontmatter.md — missing or unparseable YAML frontmatter
+  ✖ Notes/No Type.md — frontmatter has no non-empty \`type\` field
+  ✖ Notes/Sub/index.md — index.md must not contain frontmatter (only the bundle root may declare okf_version)
+  ✖ Notes/Sub/log.md — log.md must not contain frontmatter
+  ✖ Notes/Sub/log.md — log.md date heading \`2026.08.31\` is not ISO 8601 YYYY-MM-DD (OKF §7)
+  ✖ [immutable] Notes/_Archive_/Ancient.md — missing or unparseable YAML frontmatter
+  ✖ Notes/index.md — broken link: Gone.md
+  ✖ Notes/_Configuration_/Configuration.yaml — layout.base_prompt points at a file that does not exist: Notes/Missing Prompt.md
+  ⚠ Notes/Bad Status.md — status \`final\` is not one of draft | stable | deprecated (OKF §5.4)
+  ⚠ Notes/Links.md — broken link: Missing.md
+  ⚠ Notes/No Type.md — frontmatter has no \`description\` (index generation needs it)
+  ⚠ Notes/Stale.md — content past its stale_after date (2020-01-01T00:00:00Z) — re-verify
+  ⚠ Notes/Wrong Type.md — type \`Other-Type\` is not in \`vocabulary.types\`
+  ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
+
+  Checked 14 markdown files (11 concepts)
+  ✖ 8 error(s), 6 warning(s)
+  · 2 house-rule finding(s) suppressed in immutable zones — run with --strict to see them
+
+  Trust tiers — derived from \`verified\` only (9 concepts):
+    human-reviewed:    0
+    machine-confirmed: 0
+    unverified:        9
+    (\`verified\` is added on human review, never bulk-stamped)"
+`;
+
+exports[`kb verify every finding kind, immutable zones included 1`] = `
+"exit 1
+  ✖ Notes/No Frontmatter.md — missing or unparseable YAML frontmatter
+  ✖ Notes/No Type.md — frontmatter has no non-empty \`type\` field
+  ✖ Notes/Sub/index.md — index.md must not contain frontmatter (only the bundle root may declare okf_version)
+  ✖ Notes/Sub/log.md — log.md must not contain frontmatter
+  ✖ Notes/Sub/log.md — log.md date heading \`2026.08.31\` is not ISO 8601 YYYY-MM-DD (OKF §7)
+  ✖ [immutable] Notes/_Archive_/Ancient.md — missing or unparseable YAML frontmatter
+  ✖ Notes/index.md — broken link: Gone.md
+  ✖ Notes/_Configuration_/Configuration.yaml — layout.base_prompt points at a file that does not exist: Notes/Missing Prompt.md
+  ⚠ Notes/Bad Status.md — status \`final\` is not one of draft | stable | deprecated (OKF §5.4)
+  ⚠ Notes/Links.md — broken link: Missing.md
+  ⚠ Notes/No Type.md — frontmatter has no \`description\` (index generation needs it)
+  ⚠ Notes/Stale.md — content past its stale_after date (2020-01-01T00:00:00Z) — re-verify
+  ⚠ Notes/Wrong Type.md — type \`Other-Type\` is not in \`vocabulary.types\`
+  ⚠ [immutable] Notes/_Archive_/Old Plan.md — frontmatter has no \`description\` (index generation needs it)
+  ⚠ [immutable] Notes/_Archive_/Old Plan.md — broken link: ../Deleted.md
+  ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
+
+  Checked 14 markdown files (11 concepts)
+  ✖ 8 error(s), 8 warning(s)"
+`;
+
+exports[`kb verify a base prompt that drifted from its configuration 1`] = `
+"exit 0
+  ⚠ Notes/Knowledge Base/Base Prompt.md — out of date with Configuration.yaml — \`formatting.prose.wrapping\` is \`never\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\`
+  ⚠ Notes/Knowledge Base/Base Prompt.md — out of date with Configuration.yaml — \`verifier\` is \`xnd kb verify\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\`
+
+  Checked 6 markdown files (3 concepts)
+  ⚠ 0 errors, 2 warning(s)"
+`;
+
+exports[`kb verify a bundle outside Notes/, root taken from where its configuration lives 1`] = `
+"exit 0
+  ⚠ [immutable] docs/_Archive_/Old.md — frontmatter has no \`description\` (index generation needs it)
+  ⚠ [immutable] docs/_Archive_/Old.md — broken link: ../Gone.md
+
+  Checked 3 markdown files (2 concepts)
+  ⚠ 0 errors, 2 warning(s)"
+`;
+
+exports[`kb verify no configuration: the bundle root is unknown 1`] = `
+"exit 2
+No _Configuration_/Configuration.yaml found, so the bundle root is unknown: run /xnd:kb-update to install one, or pass --config"
+`;
+
+exports[`kb verify two configurations: one must be named 1`] = `
+"exit 2
+found 2 bundle configurations (Handbook/_Configuration_/Configuration.yaml, Wiki/_Configuration_/Configuration.yaml): name one with --config"
+`;
+
+exports[`kb verify two configurations: one must be named 2`] = `
+"exit 0
+  Checked 1 markdown files (0 concepts)
+  ✓ Bundle is OKF-conformant, no warnings"
+`;
+
+exports[`kb format check, format, then check again 1`] = `
+"exit 1
+  would format  Notes/Guide.md
+  would format  Notes/Single.md
+  would format  Notes/log.md
+  would format  README.md
+  would format  docs/Page.mdx
+  by hand  Notes/Guide.md:36 — table with 5 columns and a cell with 14 words: use headings or a \`- **Key**: …\` list
+  by hand  Notes/Guide.md:40 — text glued to the table above renders as table rows: add an empty line before it
+  by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
+  by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
+
+  5 file(s) checked, 5 not formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format check, format, then check again 2`] = `
+"exit 0
+  formatted  Notes/Guide.md
+  formatted  Notes/Single.md
+  formatted  Notes/log.md
+  formatted  README.md
+  formatted  docs/Page.mdx
+  by hand  Notes/Guide.md:36 — table with 5 columns and a cell with 14 words: use headings or a \`- **Key**: …\` list
+  by hand  Notes/Guide.md:40 — text glued to the table above renders as table rows: add an empty line before it
+  by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
+  by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
+
+  5 file(s) checked, 5 formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format check, format, then check again 3`] = `
+"═══ Code/Client/Expo/README.md
+# Expo
+hard
+wrapped
+
+═══ Notes/Database/Tables.md
+# Tables
+hard
+wrapped
+
+═══ Notes/Guide.md
+---
+type: Fixture-Concept
+title: Guide
+description: Decided 2026-10-17, stays ISO in front matter.
+---
+
+
+
+# Part one
+
+This paragraph was hard-wrapped at some column. Decided 2026.10.17.
+- A list item that continues here.
+- **Key**: value, a label, not a title.
+- **One unit at a time.** A bold title opening a bullet.
+> A quote that was wrapped too.
+
+Ends with a hard break  
+then continues.
+
+\`\`\`ts
+const Date = "2026-10-17" // fence: verbatim, and
+// so are its line breaks
+\`\`\`
+
+    indented code 2026-10-17
+    stays as it is
+
+See \`2026-10-17\` in code, https://example.com/2026-10-17, 2026-10-17T10:00:00Z and 2026-06-24.dahlia.
+
+
+
+# How We Ship It Now
+
+## Deploy to Cloud Run with Base UI
+
+| A | B | C | D | E |
+| - | - | - | - | - |
+| 1 | 2 | 3 | 4 | 5 |
+| Short | This cell has far more than eight words in it, which is too many | x | y | z |
+Glued to the table.
+
+
+
+# Part two
+
+Last words.
+
+═══ Notes/Single.md
+---
+type: Fixture-Concept
+title: Single
+---
+
+
+
+# Something else entirely
+
+Intro.
+
+
+
+# Only child
+
+Text.
+
+═══ Notes/_Archive_/Old.md
+---
+title: Old
+---
+# Old
+## A
+hard
+wrapped
+
+═══ Notes/log.md
+# Log
+
+## 2026-10-17
+
+- **Bold first.** Allowed in a log. Shipped on 2026.10.17.
+
+═══ README.md
+# Project
+
+Intro that is wrapped.
+
+
+
+## Install
+
+Run it.
+
+═══ docs/Page.mdx
+---
+title: Page
+---
+import X from './X'
+
+
+
+# First
+
+Some text.
+
+
+
+# Second
+
+More.
+"
+`;
+
+exports[`kb format check, format, then check again 4`] = `
+"exit 0
+  by hand  Notes/Guide.md:36 — table with 5 columns and a cell with 14 words: use headings or a \`- **Key**: …\` list
+  by hand  Notes/Guide.md:40 — text glued to the table above renders as table rows: add an empty line before it
+  by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
+  by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
+
+  5 file(s) checked, 0 not formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format named files only 1`] = `
+"exit 1
+  would format  README.md
+
+  1 file(s) checked, 1 not formatted, 0 finding(s) to fix by hand, 1 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format no formatting key: nothing changes 1`] = `
+"exit 0
+  3 file(s) checked, 0 formatted, 0 finding(s) to fix by hand, 1 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format no configuration: nothing changes 1`] = `
+"exit 0
+No _Configuration_/Configuration.yaml found: no formatting rules, nothing to change"
+`;
+
+exports[`kb format values it cannot honour: refuses before touching a file 1`] = `
+"exit 2
+formatting.prose.wrapping is 80: hard-wrapping at a column is not implemented; set \`never\` or \`preserve\` in Notes/_Configuration_/Configuration.yaml
+formatting.prose.headings.case is \`title\`; expected \`sentence\` or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
+formatting.prose.headings.spacing is \`lots\`; expected a number of empty lines or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
+formatting.prose.tables needs \`max_columns\` and \`max_words_per_cell\` as numbers, or no key at all, in Notes/_Configuration_/Configuration.yaml"
+`;
+
+exports[`kb format the named configuration's rules 1`] = `
+"exit 0
+  formatted  Handbook/index.md
+  formatted  Wiki/index.md
+
+  2 file(s) checked, 2 formatted, 0 finding(s) to fix by hand, 0 skipped (immutable, generated or excluded)"
+`;
+
+exports[`kb format the named configuration's rules 2`] = `
+"═══ Handbook/index.md
+# Handbook
+
+Hard wrapped.
+
+═══ Wiki/index.md
+# Wiki
+
+Hard wrapped. On 17.10.2026.
+"
+`;
+
+exports[`kb format as the PostToolUse hook: formats the edited file, hands back what needs a rewrite 1`] = `
+"exit 2
+Formatted. Fix these by hand in the file you edited (an older file may have many: fix those in the sections you touched and tell the user about the rest):
+Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
+Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
+A heading-case finding on a proper noun is a false positive: add the name to formatting.prose.headings.proper_nouns in Notes/_Configuration_/Configuration.yaml."
+`;
+
+exports[`kb format as the PostToolUse hook: formats the edited file, hands back what needs a rewrite 2`] = `
+"═══ Code/Client/Expo/README.md
+# Expo
+hard
+wrapped
+
+═══ Notes/Database/Tables.md
+# Tables
+hard
+wrapped
+
+═══ Notes/Guide.md
+---
+type: Fixture-Concept
+title: Guide
+description: Decided 2026-10-17, stays ISO in front matter.
+---
+
+
+
+# Part one
+
+This paragraph was hard-wrapped at some column. Decided 2026.10.17.
+- A list item that continues here.
+- **Key**: value, a label, not a title.
+- **One unit at a time.** A bold title opening a bullet.
+> A quote that was wrapped too.
+
+Ends with a hard break  
+then continues.
+
+\`\`\`ts
+const Date = "2026-10-17" // fence: verbatim, and
+// so are its line breaks
+\`\`\`
+
+    indented code 2026-10-17
+    stays as it is
+
+See \`2026-10-17\` in code, https://example.com/2026-10-17, 2026-10-17T10:00:00Z and 2026-06-24.dahlia.
+
+
+
+# How We Ship It Now
+
+## Deploy to Cloud Run with Base UI
+
+| A | B | C | D | E |
+| - | - | - | - | - |
+| 1 | 2 | 3 | 4 | 5 |
+| Short | This cell has far more than eight words in it, which is too many | x | y | z |
+Glued to the table.
+
+
+
+# Part two
+
+Last words.
+
+═══ Notes/Single.md
+---
+type: Fixture-Concept
+title: Single
+---
+
+# Something else entirely
+
+Intro.
+
+## Only child
+
+Text.
+
+═══ Notes/_Archive_/Old.md
+---
+title: Old
+---
+# Old
+## A
+hard
+wrapped
+
+═══ Notes/log.md
+# Log
+## 2026-10-17
+- **Bold first.** Allowed in a log. Shipped on 2026-10-17.
+
+═══ README.md
+# Project
+
+Intro that is wrapped.
+
+
+
+## Install
+
+Run it.
+
+═══ docs/Page.mdx
+---
+title: Page
+---
+import X from './X'
+
+# Page
+## First
+Some
+text.
+## Second
+More.
+"
+`;

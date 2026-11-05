@@ -1,0 +1,30 @@
+layout:
+    root:                   "Notes"
+    metadata_dir:           "Notes"
+
+naming:
+    dates:                  "YYYY.MM.DD"
+
+formatting:
+    exclude:
+        - "Code/Client/Expo/**"
+    prose:
+        wrapping:           never
+        headings:
+            tree:           bushy
+            spacing:        3
+            case:           sentence
+            proper_nouns:
+                - "Cloud Run"
+                - "Base UI"
+        lists:
+            bold_titles:    report
+        tables:
+            max_columns:    4
+            max_words_per_cell: 8
+
+zones:
+    immutable:
+        - "**/_Archive_/**"
+    generated:
+        - "Database/Tables.md"

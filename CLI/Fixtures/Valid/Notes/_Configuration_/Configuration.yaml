@@ -1,0 +1,21 @@
+layout:
+    root:                   "Notes"
+    metadata_dir:           "Notes"
+    base_prompt:            "Notes/Knowledge Base/Base Prompt.md"
+
+naming:
+    dates:                  "YYYY.MM.DD"
+
+formatting:
+    prose:
+        wrapping:           never
+
+vocabulary:
+    types:
+        - Fixture-Concept
+
+zones:
+    immutable:
+        - "**/_Archive_/**"
+
+verifier:                   "xnd kb verify"

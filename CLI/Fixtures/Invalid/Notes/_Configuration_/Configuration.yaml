@@ -1,0 +1,8 @@
+formatting:
+    prose:
+        wrapping:           80
+        headings:
+            case:           title
+            spacing:        lots
+        tables:
+            max_columns:    4
