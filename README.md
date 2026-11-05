@@ -93,25 +93,16 @@ Your naming convention holds everywhere, including the generated rules file: `Kn
 
 ## Local development
 
-Two ways to run the suite from a checkout. They answer different questions.
-
-**Fast loop** — edit, reload, repeat. Skips the marketplace entirely:
+Edit, reload, repeat. `--plugin-dir` loads the plugin straight from your checkout for one session, with no marketplace and no install:
 
 ```bash
 claude --plugin-dir ./plugins/xnd
 /reload-plugins
 ```
 
-**Dogfooding** — use the plugin exactly as an installed user would, from the same repo you develop it in. A marketplace is just a directory containing `.claude-plugin/marketplace.json`, and `add` accepts a path, so point it at your own working tree:
+The CLI has its own fixture tests (`bun test` in `CLI/`).
 
-```bash
-/plugin marketplace add ./Code/AgentSuite
-/plugin install xnd@xanderia
-```
-
-A directory-sourced marketplace is **linked, not copied** — the install points straight back at your working tree — so edits to a `SKILL.md` are live in the next session, with no reinstall step. Only changes to `marketplace.json` or `plugin.json` need `/plugin marketplace update xanderia`.
-
-Use `--scope project` to commit the marketplace entry so collaborators get it automatically, or `--scope local` to keep it to your machine. Either way the install resolves through the real marketplace code path, so a broken `marketplace.json`, a bad `source` path or a missing skill fails for you before it fails for anyone else.
+Before publishing, test what will be published, not your working tree. A marketplace added from a local directory is linked rather than copied, so it hides what a real install exposes: a gitignored or uncommitted file, a stale `bin/xnd`. [MAINTAINING.md](MAINTAINING.md#check-the-export-not-the-working-tree) shows how to export the commit and check it. The project the suite is developed in installs it from GitHub, the same way you do.
 
 
 

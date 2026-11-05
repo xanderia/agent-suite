@@ -13,6 +13,7 @@ import { join } from 'path'
 const CLIRoot = join(import.meta.dir, '..')
 const FixtureRoot = join(CLIRoot, 'Fixtures')
 const TemporaryRoot = realpathSync(tmpdir())                                                        // macOS: /var is a symlink to /private/var
+const Program = process.env.XND_BINARY ?? join(CLIRoot, 'index.ts')                                 // the source; or a built bin/xnd, as the publish check runs it
 
 
 
@@ -33,7 +34,7 @@ function makeRepository(Fixture: string): string
  */
 function runKB(Repository: string, Arguments: string[], Input?: string): string
 {
-    const Result = Bun.spawnSync([ 'bun', join(CLIRoot, 'index.ts'), 'kb', ...Arguments ], { cwd: Repository, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, stdin: Input === undefined ? 'ignore' : Buffer.from(Input) })
+    const Result = Bun.spawnSync([ 'bun', Program, 'kb', ...Arguments ], { cwd: Repository, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, stdin: Input === undefined ? 'ignore' : Buffer.from(Input) })
     const Output = (Result.stdout.toString() + Result.stderr.toString())
         .replace(/\x1b\[[0-9;]*m/g, '')
         .split('\n')
