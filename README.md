@@ -49,7 +49,15 @@ On a project with no knowledge base yet, it walks you through a short setup — 
 
 Already using OKF? It detects what you have and adopts it rather than overwriting.
 
-**Installed before 1.0.0?** The marketplace was renamed from `agent-skill-suite` to `xanderia`, so reinstall once: `/plugin marketplace remove agent-skill-suite`, `/plugin marketplace add xanderia/agent-suite`, `/plugin install xnd@xanderia`.
+**Installed before 1.0.0?** In 1.0.0 the repository was renamed from `xanderia/agent-skill-suite` to `xanderia/agent-suite`, and the marketplace from `agent-skill-suite` to `xanderia`. GitHub redirects the old address, but an install made through it stays registered under the old names and gets no further updates. Reinstall once from the new address:
+
+```bash
+/plugin marketplace remove agent-skill-suite     # also uninstalls xnd@agent-skill-suite
+/plugin marketplace add xanderia/agent-suite
+/plugin install xnd@xanderia
+```
+
+`/plugin marketplace list` then shows `xanderia` with the source `xanderia/agent-suite`. Then run `/xnd:kb-update` in each project that uses the plugin, so it applies what changed since your version.
 
 **Upgrading from an older version?** Run `/xnd:kb-check-setup`, then `/xnd:kb-update`. The update walks [Update Migration.md](plugins/xnd/Update%20Migration.md), which lists what each version needs from an existing installation. It fixes what it can, and tells you what needs your decision.
 
