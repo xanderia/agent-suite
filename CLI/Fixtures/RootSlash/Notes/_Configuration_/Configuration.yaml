@@ -1,0 +1,25 @@
+layout:
+    root:                   "/"
+    metadata_dir:           "Notes"
+
+naming:
+    dates:                  "YYYY.MM.DD"
+    dates_exclude:
+        - "**/log.md"
+
+formatting:
+    prose:
+        wrapping:           never
+
+vocabulary:
+    types:
+        - Page
+
+zones:
+    ignore:                 file
+    immutable:
+        - "Notes/_Plans/_Archive/**"
+    generated:
+        - "Document Generator/Output/**"
+    vendored:
+        - "Notes/_External/**"

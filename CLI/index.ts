@@ -33,7 +33,8 @@ Options:
   --help             Print this help
 
 Without --config, xnd uses the one _Configuration_/Configuration.yaml at the repository
-root or one folder below it. Every formatting rule is off unless that file turns it on.`
+root or one folder below it. Every formatting rule is off unless that file turns it on;
+the one baseline is that a formatted file ends in exactly one newline.`
 
 
 
@@ -48,7 +49,8 @@ function getGitRoot(Directory?: string): string | null
 /**
  * After the agent edits a Markdown file: format it by its repository's rules, silently. Exit 2 hands the
  * findings only a rewrite can fix back to the agent; anything that is not a configured bundle's
- * Markdown exits 0 at once.
+ * Markdown exits 0 at once. A configuration value the formatter cannot honour does not fail the hook:
+ * its rule is skipped, and `xnd kb verify` reports it.
  */
 async function runHook(): Promise<number>
 {

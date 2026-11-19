@@ -5,9 +5,9 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { cpSync, mkdtempSync, readFileSync, realpathSync } from 'fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 
 
 const CLIRoot = join(import.meta.dir, '..')
@@ -23,6 +23,23 @@ function makeRepository(Fixture: string): string
     cpSync(join(FixtureRoot, Fixture), Repository, { recursive: true })
     Bun.spawnSync([ 'git', '-c', 'init.defaultBranch=main', 'init', '-q' ], { cwd: Repository })
     Bun.spawnSync([ 'git', 'add', '-A' ], { cwd: Repository })
+    return Repository
+}
+
+
+
+/**
+ * `RootSlash`, plus the trees this repository's own `.gitignore` keeps out of a committed fixture: a
+ * `node_modules/` (gitignored in the fixture too) and folders of the hard floor that git still lists.
+ */
+function makeRootSlashRepository(): string
+{
+    const Repository = makeRepository('RootSlash')
+    for (const File of [ 'node_modules/pkg/README.md', 'Workbench/node_modules/x/README.md', 'Build/Out.md', 'vendor/lib/README.md' ])
+    {
+        mkdirSync(dirname(join(Repository, File)), { recursive: true })
+        writeFileSync(join(Repository, File), 'Built, no front matter.\n')
+    }
     return Repository
 }
 
@@ -82,6 +99,11 @@ describe('kb verify', () =>
         expect(runKB(makeRepository('Elsewhere'), [ 'verify', '--strict' ])).toMatchSnapshot()
     })
 
+    test('formatting values the formatter cannot honour are errors', () =>
+    {
+        expect(runKB(makeRepository('Invalid'), [ 'verify' ])).toMatchSnapshot()
+    })
+
     test('no configuration: the bundle root is unknown', () =>
     {
         expect(runKB(makeRepository('Unconfigured'), [ 'verify' ])).toMatchSnapshot()
@@ -92,6 +114,48 @@ describe('kb verify', () =>
         const Repository = makeRepository('TwoBundles')
         expect(runKB(Repository, [ 'verify' ])).toMatchSnapshot()
         expect(runKB(Repository, [ 'verify', '--config', 'Wiki/_Configuration_/Configuration.yaml' ])).toMatchSnapshot()
+    })
+})
+
+
+
+describe('a bundle rooted at "/", with an Ignore.md', () =>
+{
+    test('verify: only the bundle, zones honoured, quoted values read as values, names with ( and \' covered', () =>
+    {
+        expect(runKB(makeRootSlashRepository(), [ 'verify' ])).toMatchSnapshot()
+    })
+
+    test('verify --strict: the archive\'s findings, labelled', () =>
+    {
+        expect(runKB(makeRootSlashRepository(), [ 'verify', '--strict' ])).toMatchSnapshot()
+    })
+
+    test('format: zones, the ignore list and dates_exclude skipped without formatting.exclude', () =>
+    {
+        const Repository = makeRootSlashRepository()
+        expect(runKB(Repository, [ 'format', '--check' ])).toMatchSnapshot()
+        expect(runKB(Repository, [ 'format' ])).toMatchSnapshot()
+        expect(readMarkdown(Repository)).toMatchSnapshot()
+    })
+
+    test('format with scope bundle: the hard floor applies', () =>
+    {
+        const Repository = makeRootSlashRepository()
+        const Path = join(Repository, 'Notes/_Configuration_/Configuration.yaml')
+        writeFileSync(Path, readFileSync(Path, 'utf-8').replace('formatting:\n', 'formatting:\n    scope:                  bundle\n'))
+        expect(runKB(Repository, [ 'format', '--check' ])).toMatchSnapshot()
+    })
+
+    test('the hook leaves ignored, archived and generated files alone', () =>
+    {
+        const Repository = makeRootSlashRepository()
+        const Before = readMarkdown(Repository)
+        for (const File of [ 'Workbench/Notes.md', 'Temp/Scratch.md', 'Notes/_Plans/_Archive/Old Plan.md', 'Document Generator/Output/Deliverable.md', 'Notes/_External/Vendor/Page.md' ])
+        {
+            expect(runKB(Repository, [ 'format', '--hook' ], JSON.stringify({ tool_input: { file_path: join(Repository, File) } }))).toBe('exit 0')
+        }
+        expect(readMarkdown(Repository)).toBe(Before)
     })
 })
 
@@ -141,6 +205,13 @@ describe('kb format', () =>
         const Before = readMarkdown(Repository)
         expect(runKB(Repository, [ 'format' ])).toMatchSnapshot()
         expect(readMarkdown(Repository)).toBe(Before)
+    })
+
+    test('as the PostToolUse hook, with values it cannot honour: the other rules apply, exit 0', () =>
+    {
+        const Repository = makeRepository('Invalid')
+        expect(runKB(Repository, [ 'format', '--hook' ], JSON.stringify({ tool_input: { file_path: join(Repository, 'README.md') } }))).toBe('exit 0')
+        expect(readMarkdown(Repository)).toMatchSnapshot()
     })
 
     test('as the PostToolUse hook: formats the edited file, hands back what needs a rewrite', () =>

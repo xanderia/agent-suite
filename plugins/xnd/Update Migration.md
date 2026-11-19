@@ -31,6 +31,9 @@ It is written for your agent as much as for you. It ships inside the plugin, so 
 
 | ID | | What | Fix by |
 | :--- | :--- | :--- | :--- |
+| [1.1.0-A](#110-a--front-matter-that-is-not-valid-yaml) | 🟠 | Front matter that is not valid YAML | `kb-update`, from this file |
+| [1.1.0-B](#110-b--workarounds-for-a-bundle-rooted-at-) | 🟢 | Workarounds for a bundle rooted at `/` | you |
+| [1.1.0-C](#110-c--new-optional-formatting-and-zone-keys) | 🟢 | New optional formatting and zone keys | `kb-update`, from this file |
 | [1.0.0-C](#100-c--installed-from-the-old-marketplace-name) | 🔴 | Installed from the old marketplace name | you |
 | [1.0.0-A](#100-a--formatting-rules-not-in-the-configuration) | 🟢 | Formatting rules not in the configuration | `kb-update`, from this file |
 | [1.0.0-B](#100-b--verifier-is-not-the-bundled-xnd-kb-verify) | 🟢 | Verifier is not the bundled `xnd kb verify` | you |
@@ -67,6 +70,34 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 
 
 
+## 1.1.0
+
+### 1.1.0-A · Front matter that is not valid YAML
+
+🟠 Before 1.1.0, `xnd kb verify` read front matter line by line and kept quotes as part of a value, so a quoted `stale_after` always counted as past and a quoted `type` missed the vocabulary. It now parses front matter as YAML, which also catches what no YAML reader accepts: most often an unquoted value containing `: `, such as `description: Which node: modules …`. Editors, site generators and other agents fail on those files too.
+
+- **Detect.** `xnd kb verify` reports `unparseable YAML frontmatter` for a file.
+- **Fix.** `kb-update`, from this file: quote the value the parser stops at (`description: "Which node: modules …"`, escaping `"` and `\` inside), changing nothing else. Inside a `zones.immutable` zone, edit nothing and list the file for the human (you).
+- **Verify.** `xnd kb verify` reports no `unparseable YAML frontmatter` outside immutable zones.
+
+### 1.1.0-B · Workarounds for a bundle rooted at `/`
+
+🟢 Up to 1.0.0, a bundle with `layout.root: "/"` (or `.`) got zone globs that never matched, a verifier that walked every folder (`node_modules/` included) and ignored `zones.ignore`, and a hook that failed every edit when `formatting.prose.wrapping` was a number. Projects worked around it by repeating their zones in `formatting.exclude`, setting `verifier: null` or `wrapping: preserve`. 1.1.0 fixes all three.
+
+- **Detect.** `layout.root` is `/`, `./` or `.`, and `formatting.exclude` repeats a `zones.immutable`, `zones.generated` or ignore-list pattern; or `verifier` is `null` or `wrapping` is `preserve` with a comment saying why.
+- **Fix.** You: drop the repeated `formatting.exclude` lines, then check that `xnd kb format --check` skips the same files as before. Set `verifier: "xnd kb verify"` ([1.0.0-B](#100-b--verifier-is-not-the-bundled-xnd-kb-verify)), and the column width you wanted, then run `/xnd:kb-update` so the base prompt quotes both.
+- **Verify.** `xnd kb verify` lists only files inside the bundle, and `xnd kb format --check` reports the zones as skipped.
+
+### 1.1.0-C · New optional formatting and zone keys
+
+🟢 1.1.0 adds four optional keys, all off when absent: `formatting.scope` (`repository` or `bundle`), `formatting.prose.wrapping_exclude` and `naming.dates_exclude` (repository-relative globs one rule leaves alone, e.g. `**/log.md` for ISO dates in log entries), and `zones.vendored` (upstream documentation: never formatted, links and index coverage not checked). A column width in `formatting.prose.wrapping` is now honoured instead of refused.
+
+- **Detect.** `Configuration.yaml` names none of the four keys, not even commented out.
+- **Fix.** `kb-update`, from this file: add them commented out next to their neighbours (`scope` and `wrapping_exclude` under `formatting:`, `dates_exclude` under `naming:`, `vendored` under `zones:`), with their choices. Turn none on without the human.
+- **Verify.** `xnd kb verify` reports no configuration error.
+
+
+
 ## 1.0.0
 
 ### 1.0.0-C · Installed from the old marketplace name
@@ -90,7 +121,7 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 🟢 The suite now ships its verifier: `xnd kb verify`, in the plugin's `bin/`, reading the same `Configuration.yaml` as the skills. It needs Bun 1.2.21 or later.
 
 - **Detect.** `verifier` is `null` or another command.
-- **Fix.** You: set `verifier: "xnd kb verify"` if Bun is available, then run `/xnd:kb-update` so the base prompt quotes it. A project verifier you prefer keeps working; the [Verifier contract](skills/kb-update/SKILL.md#verifier-contract) still applies to it.
+- **Fix.** You: set `verifier: "xnd kb verify"` if Bun is available, then run `/xnd:kb-update` so the base prompt quotes it. A project verifier you prefer keeps working; the [Verifier contract](skills/kb-update/SKILL.md#verifier-contract) still applies to it. For a bundle rooted at `/`, use 1.1.0 or later: 1.0.0's verifier walks the whole repository, `node_modules/` included, and misses the zones ([1.1.0-B](#110-b--workarounds-for-a-bundle-rooted-at-)).
 - **Verify.** `xnd kb verify` exits 0, and `/xnd:kb-check-setup` Check 8 finds Bun.
 
 
@@ -114,7 +145,7 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 🟠 Before 0.13.0 the date format was `naming.dates_in_filenames`, and the base prompt stated it for filenames only. Agents read that as permission to write ISO dates in headings, prose and tables.
 
 - **Detect.** `Configuration.yaml` has `naming.dates_in_filenames` and no `naming.dates`.
-- **Fix.** `kb-update`, from this file: rename the key to `naming.dates`, keeping its value, and regenerate the base prompt, so its Bundle Configuration table quotes `naming.dates` and its rules state the format for every date outside frontmatter and `log.md` date headings. A project verifier or formatter that reads the old key is yours to update (you).
+- **Fix.** `kb-update`, from this file: rename the key to `naming.dates`, keeping its value, and regenerate the base prompt, so its Bundle Configuration table quotes `naming.dates` and its rules state the format for every date outside frontmatter and `log.md` date headings. A project verifier or formatter that reads the old key is yours to update (you). Since 1.0.0 the key also switches on date rewriting: the plugin's hook rewrites ISO dates in every Markdown file the agent edits. Before renaming, tell the human, and list what should keep ISO (log entries, data tables, generated deliverables) in `naming.dates_exclude` (1.1.0) or `formatting.exclude`.
 - **Verify.** `/xnd:kb-check-setup` Check 6 finds `naming.dates` quoted in the base prompt.
 
 

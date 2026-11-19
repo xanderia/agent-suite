@@ -3,11 +3,18 @@
  * Markdown file in the repository. Every rule is off unless the configuration turns it on, so a
  * repository that sets nothing gets nothing changed.
  *
+ * Always, as the one baseline rule: trailing empty lines are dropped and the file ends in one newline.
+ *
  * Fixed automatically, all four semantics-preserving:
  *   1. Line wrapping, `formatting.prose.wrapping`: `never` joins hard-wrapped prose into one line per
  *      paragraph, list item or quote paragraph; `preserve` leaves line breaks alone. A line only joins its
- *      predecessor where CommonMark would render the two as one paragraph anyway. A column width is a valid
- *      setting this formatter does not implement: it refuses to run rather than pretend to honour it.
+ *      predecessor where CommonMark would render the two as one paragraph anyway. A column width reflows
+ *      prose: unwrap, then wrap at that many code points, continuation lines indented to the list item's
+ *      content and quoted like their first line. Code, tables, headings, HTML, link definitions and
+ *      hard-break lines stay as they are; a code span, link, image, autolink or tag is never broken, and no
+ *      line is made to start with a block marker (`-`, `1.`, `#`, `>`, …). `.mdx` keeps its line breaks
+ *      under a width, since some MDX renderers print a soft break as `<br>`. In `.mdx`, ESM lines
+ *      (`import`, `export`) and `{…}` expressions are verbatim under every setting.
  *   2. Bushy tree, `formatting.prose.headings.tree: bushy`: a document whose front matter has a `title` and
  *      whose body hangs from one root `#` gets every heading moved up one level. A root `#` with nothing
  *      beneath it before the next heading only repeats the title and is dropped; one with an intro stays as
@@ -15,8 +22,10 @@
  *   3. Heading spacing, `formatting.prose.headings.spacing: <n>`: n empty lines above every `#` and `##`,
  *      one above `##` directly after `#`, one above `###` and deeper, one below every heading.
  *   4. Dates, `naming.dates`: ISO `2026-10-17` in prose becomes that format. Left in ISO, where OKF or a
- *      machine requires it: front matter, `log.md` date headings, code, URLs, and date-shaped parts of a
- *      larger token (timestamps, versions like `2026-06-24.dahlia`, paths).
+ *      machine requires it: front matter, `log.md` date headings, code, URLs, tags with their attributes,
+ *      MDX expressions, quoted file names (`"Recording 2026-10-23.mov"`), and date-shaped parts of a larger
+ *      token (timestamps such as `2026-05-11T07:33` or `2026-05-11 07:33`, versions like
+ *      `2026-06-24.dahlia`, paths). `naming.dates_exclude` keeps whole files out, e.g. `**\/log.md`.
  *
  * Reported, never rewritten (restructuring needs judgment):
  *   - `formatting.prose.tables`: tables with more columns or longer cells than its limits;
@@ -26,17 +35,25 @@
  *     what proper nouns cannot explain: a capitalized function word after the first (`Is`, `What`,
  *     `Without`), or three plain capitalized words in a row once `proper_nouns` are set aside.
  *
+ * Which files: `formatting.scope`, `repository` (the default: every Markdown file git lists) or `bundle`
+ * (only `layout.root`, minus the hard floor), both minus the ignore strategy (Files.ts),
+ * `formatting.exclude` and the immutable, generated and vendored zones. `formatting.prose.wrapping_exclude`
+ * and `naming.dates_exclude` keep files away from that one rule only.
+ *
  * Runs as `xnd kb format [paths..] [--check]`, and as the plugin's PostToolUse hook
  * (`xnd kb format --hook`), which formats the edited file silently and exits 2 with the bold-title and
  * heading-case findings on stderr, so the agent fixes them in the file it edited. Table findings stay out
- * of the hook: they would nag on every edit of an older file.
+ * of the hook: they would nag on every edit of an older file. A configuration value the formatter cannot
+ * honour stops `xnd kb format`; the hook skips that one rule and applies the rest, and `xnd kb verify`
+ * reports the value.
  */
 
 import chalk from 'chalk'
 import { readFileSync, writeFileSync } from 'fs'
-import { join, relative, resolve } from 'path'
+import { join } from 'path'
 
 import { type Configuration, getList, getZoneGlobs } from '../Config.ts'
+import { listMarkdown, readIgnoreList, type Scope } from '../Files.ts'
 
 
 type Finding =
@@ -58,7 +75,7 @@ type FormatResult =
  */
 export type ProseRules =
 {
-    Wrapping:                                               'never' | 'preserve'                // `wrapping`
+    Wrapping:                                               'never' | 'preserve' | number       // `wrapping`: a number is the column width
     Tree:                                                   'bushy' | 'preserve'                // `headings.tree`
     HeadingSpacing:                                         number | null                       // `headings.spacing`: empty lines above `#` and `##`; null preserves
     HeadingCase:                                            'sentence' | 'preserve'             // `headings.case`
@@ -71,11 +88,16 @@ export type ProseRules =
 type FormatOptions = ProseRules &
 {
     isLog:                                                  boolean                             // a `log.md`, whose date headings OKF fixes as ISO
+    isMDX?:                                                 boolean                             // an `.mdx`: ESM lines and `{…}` expressions are verbatim
 }
 
 type FormatConfig =
 {
+    Scope:                                                  Scope                               // `formatting.scope`
     Excluded:                                               Bun.Glob[]
+    WrappingExcluded:                                       Bun.Glob[]                          // `formatting.prose.wrapping_exclude`
+    DatesExcluded:                                          Bun.Glob[]                          // `naming.dates_exclude`
+    IgnorePatterns:                                         string[] | null                     // `zones.ignore: file`
     Rules:                                                  ProseRules
     Error:                                                  string | null                       // a setting this formatter cannot honour
 }
@@ -121,8 +143,11 @@ const _Module_ =
         SetextUnderline:                                    /^ {0,3}(=+|-+)\s*$/,
         LinkDefinition:                                     /^\s*\[[^\]]+\]:\s/,
         HardBreak:                                          /( {2,}|\\|<br\s*\/?>)$/,
-        ISODate:                                            /(?<![\w./#@:-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-]|\.\w|:\d)/g,
-        InlineVerbatim:                                     /(`+)[\s\S]*?\1|\]\((?:[^()]|\([^()]*\))*\)|<!--.*?-->|<[^>\s]+>|https?:\/\/[^\s)>\]]+/g,   // code span, link target, comment, autolink, bare URL
+        ISODate:                                            /(?<![\w./#@:-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-]|\.\w|:\d|[ \t]+\d{1,2}:\d{2})/g,
+        InlineVerbatim:                                     /(`+)[\s\S]*?\1|\]\((?:[^()]|\([^()]*\))*\)|<!--.*?-->|<[A-Za-z\/!][^>]*>|https?:\/\/[^\s)>\]]+|"[^"\n]*\.[A-Za-z0-9]{1,5}"|“[^”\n]*\.[A-Za-z0-9]{1,5}”/g,   // code span, link target, comment, tag or autolink, bare URL, quoted file name
+        MDXExpression:                                      /\{[^{}\n]*\}/g,
+        MDXBlock:                                           /^(?:(?:import|export)\s|\s*\{)/,
+        WrapGroup:                                          /(`+)[\s\S]*?\1|!?\[(?:[^\[\]]|\[[^\]]*\])*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?|<[^>\n]+>|\{[^{}\n]*\}/g,   // never broken: code span, link or image, autolink or tag, MDX expression
     },
 }
 
@@ -130,17 +155,35 @@ const _Module_ =
 
 
 /**
- * Lines that must pass through untouched: fenced code (fences included) and multi-line HTML comments.
+ * Lines that must pass through untouched: fenced code (fences included) and multi-line HTML comments; in
+ * `.mdx` also ESM (`import` / `export` after an empty line, up to the next empty line) and `{…}` expressions
+ * (from a line that opens with `{` until its braces balance).
  */
-function getVerbatimMask(Lines: string[]): boolean[]
+function getVerbatimMask(Lines: string[], isMDX: boolean = false): boolean[]
 {
     const Mask: boolean[] = new Array(Lines.length).fill(false)
     let FenceMarker: string | null = null
     let isInComment = false
+    let isInESM = false
+    let BraceDepth = 0
+    const countBraces = (Text: string) => (Text.match(/\{/g)?.length ?? 0) - (Text.match(/\}/g)?.length ?? 0)
 
     for (let Index = 0; Index < Lines.length; Index++)
     {
         const Line = Lines[Index].replace(/^(\s*>)+/, '')                                         // fences may sit inside a blockquote
+
+        if (isInESM)
+        {
+            isInESM = Line.trim() !== ''
+            Mask[Index] = isInESM
+            continue
+        }
+        if (BraceDepth > 0)
+        {
+            Mask[Index] = true
+            BraceDepth += countBraces(Line)
+            continue
+        }
 
         if (FenceMarker !== null)
         {
@@ -175,6 +218,18 @@ function getVerbatimMask(Lines: string[]): boolean[]
         {
             Mask[Index] = true
             isInComment = true
+            continue
+        }
+
+        if (isMDX && /^(import|export)\s/.test(Lines[Index]) && (Index === 0 || Lines[Index - 1].trim() === ''))
+        {
+            Mask[Index] = true
+            isInESM = true
+        }
+        else if (isMDX && /^\s*\{/.test(Line))
+        {
+            Mask[Index] = true
+            BraceDepth = Math.max(0, countBraces(Line))
         }
     }
 
@@ -244,12 +299,14 @@ function getIndent(Line: string): number
 /**
  * Rule 1 — join hard-wrapped lines. Inside a blockquote both lines must be quoted and the `>` of the
  * continuation is dropped; a list item's indented continuation lines join the item. Indented code
- * blocks (four spaces after a blank line, outside a list) stay verbatim.
+ * blocks (four spaces after a blank line, outside a list) stay verbatim. `isProse` marks the output lines
+ * that went through the joining logic: the only lines a column width may reflow.
  */
-function unwrapLines(Lines: string[]): string[]
+function unwrapLines(Lines: string[], isMDX: boolean = false): { Lines: string[], isProse: boolean[] }
 {
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, isMDX)
     const Output: string[] = []
+    const isProse: boolean[] = []
     let isLastJoinable = false
     let isInIndentedCode = false
     let isInTable = false
@@ -261,6 +318,7 @@ function unwrapLines(Lines: string[]): string[]
         if (Mask[Index] || Line.trim() === '')
         {
             Output.push(Line)
+            isProse.push(false)
             isLastJoinable = false
             isInIndentedCode = isInIndentedCode && ! Mask[Index]
             isInTable = false
@@ -274,6 +332,7 @@ function unwrapLines(Lines: string[]): string[]
         else if (isInTable)
         {
             Output.push(Line)                                                                       // glued to a table: GFM renders it as a row; reported, not joined
+            isProse.push(false)
             isLastJoinable = false
             continue
         }
@@ -282,6 +341,7 @@ function unwrapLines(Lines: string[]): string[]
         if (isInIndentedCode && Indent >= 4)
         {
             Output.push(Line)
+            isProse.push(false)
             continue
         }
         isInIndentedCode = false
@@ -292,6 +352,7 @@ function unwrapLines(Lines: string[]): string[]
         if (isAfterBlank && Indent >= 4 && ! isInList)
         {
             Output.push(Line)
+            isProse.push(false)
             isInIndentedCode = true
             isLastJoinable = false
             continue
@@ -320,9 +381,139 @@ function unwrapLines(Lines: string[]): string[]
         else
         {
             Output.push(Line)
+            isProse.push(true)
         }
 
         isLastJoinable = true
+    }
+
+    return { Lines: Output, isProse }
+}
+
+
+
+
+/**
+ * The words of one line of prose, split at whitespace except inside a code span, a link or image, an
+ * autolink or tag, or an MDX expression, each of which stays one token.
+ */
+function getWrapTokens(Text: string): string[]
+{
+    const Groups = [ ...Text.matchAll(_Module_.Patterns.WrapGroup) ].map((Match) => [ Match.index, Match.index + Match[0].length ])
+    const Tokens: string[] = []
+    let Current = ''
+    let Group = 0
+
+    for (let Index = 0; Index < Text.length; Index++)
+    {
+        while (Group < Groups.length && Groups[Group][1] <= Index)
+        {
+            Group++
+        }
+        const isInGroup = Group < Groups.length && Groups[Group][0] <= Index
+        if ( ! isInGroup && /\s/.test(Text[Index]))
+        {
+            if (Current !== '')
+            {
+                Tokens.push(Current)
+            }
+            Current = ''
+            continue
+        }
+        Current += Text[Index]
+    }
+    if (Current !== '')
+    {
+        Tokens.push(Current)
+    }
+
+    return Tokens
+}
+
+
+
+
+function getWidth(Text: string): number
+{
+    return [ ...Text ].length                                                                       // code points, not UTF-16 units
+}
+
+
+
+
+/**
+ * Rule 1 with a column width — wrap each prose line that is too long. Runs on unwrapped lines, so a
+ * paragraph is one line here. A break is skipped wherever the new line would open a block (a list marker,
+ * `#`, `>`, a table pipe, a tag) or the line before it would end in a hard break; the line then runs long
+ * instead. Both conditions are exactly what keeps the unwrap rule joining the lines again, so formatting
+ * twice changes nothing.
+ */
+function wrapLines(Lines: string[], isProse: boolean[], Width: number, isMDX: boolean): string[]
+{
+    const P = _Module_.Patterns
+    const Output: string[] = []
+    let isInHTMLBlock = false
+
+    for (let Index = 0; Index < Lines.length; Index++)
+    {
+        const Line = Lines[Index]
+        if (Line.trim() === '')
+        {
+            isInHTMLBlock = false
+            Output.push(Line)
+            continue
+        }
+
+        const Quote = Line.match(/^(?:\s*>\s?)+/)?.[0] ?? ''
+        const Body = Line.slice(Quote.length)
+        isInHTMLBlock = isInHTMLBlock || P.HTML.test(Body)                                         // an HTML block runs to the next empty line
+
+        const Next = Lines[Index + 1] ?? ''
+        const isKept = ! isProse[Index]
+            || isInHTMLBlock
+            || getWidth(Line) <= Width
+            || P.Heading.test(Body)
+            || P.Table.test(Body)
+            || P.ThematicBreak.test(Body)
+            || P.SetextUnderline.test(Body)
+            || P.LinkDefinition.test(Body)
+            || P.Fence.test(Body)
+            || P.HardBreak.test(Line)
+            || (isMDX && P.MDXBlock.test(Body))
+            || (P.SetextUnderline.test(Next) && ! P.ListItem.test(Body))                            // the text of a setext heading
+
+        if (isKept)
+        {
+            Output.push(Line)
+            continue
+        }
+
+        const Marker = Body.match(/^\s*(?:[-*+]|\d{1,9}[.)])\s+/)?.[0] ?? Body.match(/^\s*/)?.[0] ?? ''
+        const Continuation = Quote + ' '.repeat(getWidth(Marker))
+        const Tokens = getWrapTokens(Body.slice(Marker.length))
+        let Current = Quote + Marker + (Tokens[0] ?? '')
+
+        for (let Position = 1; Position < Tokens.length; Position++)
+        {
+            const Token = Tokens[Position]
+            if (getWidth(Current) + 1 + getWidth(Token) <= Width)
+            {
+                Current += ' ' + Token
+                continue
+            }
+
+            const Start = Token + (Position + 1 < Tokens.length ? ' ' + Tokens[Position + 1] : '')
+            const isUnsafe = isBlockStart(Start) || P.HardBreak.test(Current) || (isMDX && P.MDXBlock.test(Start))
+            if (isUnsafe)
+            {
+                Current += ' ' + Token
+                continue
+            }
+
+            Output.push(Current)
+            Current = Continuation + Token
+        }
+        Output.push(Current)
     }
 
     return Output
@@ -345,10 +536,10 @@ function normalizeTitle(Text: string): string
  * when the lone `#` is that title. A lone `#` that is something else is a judgment call: reported.
  * Requiring the title match also keeps the rule idempotent: a second run finds nothing to promote.
  */
-function promoteHeadings(Lines: string[], Title: string): { Lines: string[], Note: string | null }
+function promoteHeadings(Lines: string[], Title: string, isMDX: boolean): { Lines: string[], Note: string | null }
 {
     const Unchanged = { Lines, Note: null }
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, isMDX)
     const Headings: { Index: number, Level: number }[] = []
 
     for (let Index = 0; Index < Lines.length; Index++)
@@ -425,9 +616,9 @@ function promoteHeadings(Lines: string[], Title: string): { Lines: string[], Not
 /**
  * Rule 3 — heading spacing: `Spacing` empty lines above `#` and `##`. Blank lines elsewhere are left alone.
  */
-function spaceHeadings(Lines: string[], hasFrontMatter: boolean, Spacing: number): string[]
+function spaceHeadings(Lines: string[], hasFrontMatter: boolean, Spacing: number, isMDX: boolean): string[]
 {
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, isMDX)
     const Output: string[] = []
     let PreviousContentLine: string | null = null
 
@@ -498,7 +689,7 @@ function formatDates(Lines: string[], Options: FormatOptions): string[]
     }
 
     const Format = Options.DateFormat
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, Options.isMDX)
     const Output = [ ...Lines ]
     let isInIndentedCode = false
     let LastContent = ''
@@ -532,8 +723,13 @@ function formatDates(Lines: string[], Options: FormatOptions): string[]
 
         let Result = ''
         let Position = 0
-        for (const Match of Line.matchAll(_Module_.Patterns.InlineVerbatim))
+        const Verbatim = [ ...Line.matchAll(_Module_.Patterns.InlineVerbatim), ...(Options.isMDX ? Line.matchAll(_Module_.Patterns.MDXExpression) : []) ].sort((A, B) => A.index - B.index)
+        for (const Match of Verbatim)
         {
+            if (Match.index < Position)
+            {
+                continue                                                                            // inside a span already kept
+            }
             Result += rewriteProse(Line.slice(Position, Match.index)) + Match[0]
             Position = Match.index + Match[0].length
         }
@@ -546,9 +742,9 @@ function formatDates(Lines: string[], Options: FormatOptions): string[]
 
 
 
-function findWideTables(Lines: string[], LineOffset: number, Limits: { MaxColumns: number, MaxWordsPerCell: number }): Omit<Finding, 'File'>[]
+function findWideTables(Lines: string[], LineOffset: number, Limits: { MaxColumns: number, MaxWordsPerCell: number }, isMDX: boolean): Omit<Finding, 'File'>[]
 {
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, isMDX)
     const Findings: Omit<Finding, 'File'>[] = []
     const getCells = (Row: string) => Row.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((Cell) => Cell.trim())
 
@@ -605,9 +801,9 @@ function findWideTables(Lines: string[], LineOffset: number, Limits: { MaxColumn
 /**
  * Bullets that open with a bold title, and headings in Title Case (see the file header), each if its rule asks.
  */
-function findHeadingStyle(Lines: string[], LineOffset: number, Rules: ProseRules): Omit<Finding, 'File'>[]
+function findHeadingStyle(Lines: string[], LineOffset: number, Rules: ProseRules, isMDX: boolean): Omit<Finding, 'File'>[]
 {
-    const Mask = getVerbatimMask(Lines)
+    const Mask = getVerbatimMask(Lines, isMDX)
     const Findings: Omit<Finding, 'File'>[] = []
 
     for (let Index = 0; Index < Lines.length; Index++)
@@ -674,22 +870,28 @@ export function formatMarkdown(Content: string, Options: FormatOptions = { ...De
     const Title = (FrontMatter.match(/^title:\s*["']?(.*?)["']?\s*$/m)?.[1] ?? '').trim()
     let TreeNote: string | null = null
 
+    const isMDX = Options.isMDX ?? false
     let Lines = Content.slice(FrontMatter.length).split('\n')
-    if (Options.Wrapping === 'never')
+    if (Options.Wrapping !== 'preserve')
     {
-        Lines = unwrapLines(Lines)
+        Lines = unwrapLines(Lines, isMDX).Lines
     }
     if (Options.Tree === 'bushy' && Title !== '')
     {
-        const Promoted = promoteHeadings(Lines, Title)
+        const Promoted = promoteHeadings(Lines, Title, isMDX)
         Lines = Promoted.Lines
         TreeNote = Promoted.Note
     }
     if (Options.HeadingSpacing !== null)
     {
-        Lines = spaceHeadings(Lines, FrontMatter !== '', Options.HeadingSpacing)
+        Lines = spaceHeadings(Lines, FrontMatter !== '', Options.HeadingSpacing, isMDX)
     }
     Lines = formatDates(Lines, Options)
+    if (typeof Options.Wrapping === 'number')
+    {
+        const Unwrapped = unwrapLines(Lines, isMDX)                                                 // a no-op join that marks the prose lines
+        Lines = wrapLines(Unwrapped.Lines, Unwrapped.isProse, Options.Wrapping, isMDX)
+    }
 
     while (Lines.length > 0 && Lines[Lines.length - 1].trim() === '')
     {
@@ -697,7 +899,7 @@ export function formatMarkdown(Content: string, Options: FormatOptions = { ...De
     }
 
     const FrontMatterLineCount = FrontMatter === '' ? 0 : FrontMatter.replace(/\n$/, '').split('\n').length
-    const Findings = [ ...(Options.Tables ? findWideTables(Lines, FrontMatterLineCount, Options.Tables) : []), ...findHeadingStyle(Lines, FrontMatterLineCount, Options) ]
+    const Findings = [ ...(Options.Tables ? findWideTables(Lines, FrontMatterLineCount, Options.Tables, isMDX) : []), ...findHeadingStyle(Lines, FrontMatterLineCount, Options, isMDX) ]
     if (TreeNote !== null)
     {
         Findings.unshift({ Line: FrontMatterLineCount + 1, Kind: 'tree', Message: TreeNote })
@@ -713,11 +915,13 @@ export function formatMarkdown(Content: string, Options: FormatOptions = { ...De
 
 
 /**
- * What Configuration.yaml decides for the formatter: the paths never formatted (`formatting.exclude`,
- * relative to the repository, and the bundle's immutable and generated zones) and the prose rules.
- * Every value is checked before any file is read; one the formatter cannot honour is an error.
+ * What Configuration.yaml decides for the formatter: which files (`formatting.scope`, the ignore strategy),
+ * the paths never formatted (`formatting.exclude`, relative to the repository, and the bundle's immutable,
+ * generated and vendored zones), the per-rule exclusions and the prose rules. Every value is checked before
+ * any file is read; one the formatter cannot honour is reported in `Error`, and its rule keeps its default.
+ * `xnd kb verify` reads the same function, so it reports what the formatter would refuse.
  */
-function readFormatConfig(Configuration: Configuration): FormatConfig
+export function readFormatConfig(ProjectRoot: string, Configuration: Configuration): FormatConfig
 {
     const Rules: ProseRules = { ...DefaultRules }
     const Formatting: Record<string, any> = Configuration.Raw['formatting'] ?? {}
@@ -733,29 +937,34 @@ function readFormatConfig(Configuration: Configuration): FormatConfig
         }
         if ( ! Choices.includes(Value as T))
         {
-            Problems.push(`formatting.prose.${Key} is \`${Value}\`; expected ${Choices.map((Choice) => `\`${Choice}\``).join(' or ')}, in ${Configuration.Path}`)
+            Problems.push(`${Key} is \`${Value}\`; expected ${Choices.map((Choice) => `\`${Choice}\``).join(' or ')}, in ${Configuration.Path}`)
             return Fallback
         }
         return Value as T
     }
     const isCount = (Value: unknown) => typeof Value === 'number' && Number.isInteger(Value) && Value >= 0
 
+    const Scope = readChoice<Scope>('formatting.scope', Formatting['scope'], [ 'repository', 'bundle' ], 'repository')
+
     if (typeof Prose['wrapping'] === 'number')
     {
-        Problems.push(`formatting.prose.wrapping is ${Prose['wrapping']}: hard-wrapping at a column is not implemented; set \`never\` or \`preserve\` in ${Configuration.Path}`)
-    }
-    else if (isSet(Prose['wrapping']) && Prose['wrapping'] !== 'never' && Prose['wrapping'] !== 'preserve')
-    {
-        Problems.push(`formatting.prose.wrapping is \`${Prose['wrapping']}\`; expected \`never\`, \`preserve\` or a column width, in ${Configuration.Path}`)
+        if (Number.isInteger(Prose['wrapping']) && Prose['wrapping'] > 0)
+        {
+            Rules.Wrapping = Prose['wrapping']
+        }
+        else
+        {
+            Problems.push(`formatting.prose.wrapping is ${Prose['wrapping']}; a column width is a whole number above 0, in ${Configuration.Path}`)
+        }
     }
     else
     {
-        Rules.Wrapping = Prose['wrapping'] ?? Rules.Wrapping
+        Rules.Wrapping = readChoice<'never' | 'preserve'>('formatting.prose.wrapping', Prose['wrapping'], [ 'never', 'preserve' ], 'preserve')
     }
 
     const Headings: Record<string, any> = Prose['headings'] ?? {}
-    Rules.Tree = readChoice('headings.tree', Headings['tree'], [ 'bushy', 'preserve' ], Rules.Tree)
-    Rules.HeadingCase = readChoice('headings.case', Headings['case'], [ 'sentence', 'preserve' ], Rules.HeadingCase)
+    Rules.Tree = readChoice('formatting.prose.headings.tree', Headings['tree'], [ 'bushy', 'preserve' ], Rules.Tree)
+    Rules.HeadingCase = readChoice('formatting.prose.headings.case', Headings['case'], [ 'sentence', 'preserve' ], Rules.HeadingCase)
     Rules.ProperNouns = getList(Headings['proper_nouns'])
     if (isCount(Headings['spacing']))
     {
@@ -766,7 +975,7 @@ function readFormatConfig(Configuration: Configuration): FormatConfig
         Problems.push(`formatting.prose.headings.spacing is \`${Headings['spacing']}\`; expected a number of empty lines or \`preserve\`, in ${Configuration.Path}`)
     }
 
-    Rules.BoldTitles = readChoice('lists.bold_titles', Prose['lists']?.['bold_titles'], [ 'report', 'allow' ], Rules.BoldTitles)
+    Rules.BoldTitles = readChoice('formatting.prose.lists.bold_titles', Prose['lists']?.['bold_titles'], [ 'report', 'allow' ], Rules.BoldTitles)
 
     const Tables: Record<string, any> | undefined = Prose['tables']
     if (isSet(Tables))
@@ -783,24 +992,23 @@ function readFormatConfig(Configuration: Configuration): FormatConfig
 
     Rules.DateFormat = typeof Configuration.Raw['naming']?.['dates'] === 'string' ? Configuration.Raw['naming']['dates'] : null
 
+    const Ignore = readIgnoreList(ProjectRoot, Configuration)
+    if (Ignore.Error !== null)
+    {
+        Problems.push(Ignore.Error)
+    }
+
+    const toGlobs = (Value: unknown) => getList(Value).map((Pattern) => new Bun.Glob(Pattern))
+
     return {
-        Excluded:                                           [ ...getList(Formatting['exclude']).map((Pattern) => new Bun.Glob(Pattern)), ...getZoneGlobs(Configuration, 'immutable'), ...getZoneGlobs(Configuration, 'generated') ],
+        Scope,
+        Excluded:                                           [ ...toGlobs(Formatting['exclude']), ...getZoneGlobs(Configuration, 'immutable'), ...getZoneGlobs(Configuration, 'generated'), ...getZoneGlobs(Configuration, 'vendored') ],
+        WrappingExcluded:                                   toGlobs(Prose['wrapping_exclude']),
+        DatesExcluded:                                      toGlobs(Configuration.Raw['naming']?.['dates_exclude']),
+        IgnorePatterns:                                     Ignore.Patterns,
         Rules,
         Error:                                              Problems.length > 0 ? Problems.join('\n') : null,
     }
-}
-
-
-
-
-/**
- * Every Markdown file git knows about or would add (tracked + untracked, `.gitignore` respected).
- */
-function listRepositoryMarkdown(ProjectRoot: string): string[]
-{
-    const Result = Bun.spawnSync([ 'git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.md', '*.mdx' ], { cwd: ProjectRoot })
-    const Files = new Set(Result.stdout.toString().split('\0').filter(Boolean))
-    return [ ...Files ].sort()
 }
 
 
@@ -811,39 +1019,46 @@ function listRepositoryMarkdown(ProjectRoot: string): string[]
  * 1 when `Check` finds a file that is not formatted, else 0. Findings never fail the run, except in
  * `Hook` mode: there bold-title and heading-case findings go to stderr with exit code 2, which Claude Code
  * hands to the agent. A setting in Configuration.yaml it cannot honour stops the run before any file is
- * touched, also with exit code 2.
+ * touched, also with exit code 2; the hook instead applies every other rule and leaves the report to
+ * `xnd kb verify`, so one bad value does not fail every edit in every session.
  */
 export function formatFiles(ProjectRoot: string, Configuration: Configuration, Paths: string[], Options: { Check?: boolean, Hook?: boolean } = {}): number
 {
     const c = chalk
-    const Config = readFormatConfig(Configuration)
-    if (Config.Error !== null)
+    const Config = readFormatConfig(ProjectRoot, Configuration)
+    if (Config.Error !== null && ! Options.Hook)
     {
         console.error(Config.Error)
         return 2
     }
-    const Targets = Paths.length > 0
-        ? Paths.map((Path) => relative(ProjectRoot, resolve(Path)))
-        : listRepositoryMarkdown(ProjectRoot)
+    const Listing = listMarkdown(ProjectRoot, Configuration, Config.Scope, Config.IgnorePatterns, Paths)
+    const Targets = [ ...Listing.Files, ...Listing.Ignored ]
 
     const Changed: string[] = []
-    const Skipped: string[] = []
+    const Skipped: string[] = [ ...Listing.Ignored ]
     const Findings: Finding[] = []
 
-    for (const File of Targets)
+    for (const File of Listing.Files)
     {
-        if ( ! /\.mdx?$/i.test(File) || File.startsWith('..'))
-        {
-            continue                                                                                // not Markdown, or outside the repository
-        }
         if (Config.Excluded.some((Glob) => Glob.match(File)))
         {
             Skipped.push(File)
             continue
         }
 
+        const isMDX = /\.mdx$/i.test(File)
+        const Rules: FormatOptions = { ...Config.Rules, isLog: /(^|\/)log\.md$/.test(File), isMDX }
+        if (Config.WrappingExcluded.some((Glob) => Glob.match(File)) || (isMDX && typeof Rules.Wrapping === 'number'))
+        {
+            Rules.Wrapping = 'preserve'                                                             // MDX keeps its line breaks under a width (see the header)
+        }
+        if (Config.DatesExcluded.some((Glob) => Glob.match(File)))
+        {
+            Rules.DateFormat = null
+        }
+
         const Original = readFileSync(join(ProjectRoot, File), 'utf-8')
-        const Result = formatMarkdown(Original, { ...Config.Rules, isLog: /(^|\/)log\.md$/.test(File) })
+        const Result = formatMarkdown(Original, Rules)
         const isChangeLog = /(^|\/)(log|CHANGELOG)\.md$/.test(File)                                  // entries are bullets by format
         Findings.push(...Result.Findings.filter((Item) => ! (isChangeLog && Item.Kind === 'bold-title')).map((Item) => ({ File, ...Item })))
 
@@ -883,7 +1098,7 @@ export function formatFiles(ProjectRoot: string, Configuration: Configuration, P
         console.log(`  ${c.cyan('by hand')}  ${Item.File}:${Item.Line} — ${Item.Message}`)
     }
     console.log()
-    console.log(`  ${Targets.length - Skipped.length} file(s) checked, ${Changed.length} ${Options.Check ? 'not formatted' : 'formatted'}, ${Findings.length} finding(s) to fix by hand, ${Skipped.length} skipped (immutable, generated or excluded)`)
+    console.log(`  ${Targets.length - Skipped.length} file(s) checked, ${Changed.length} ${Options.Check ? 'not formatted' : 'formatted'}, ${Findings.length} finding(s) to fix by hand, ${Skipped.length} skipped (ignored, excluded or in a zone)`)
     console.log()
 
     return Options.Check && Changed.length > 0 ? 1 : 0

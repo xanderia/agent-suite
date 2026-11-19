@@ -81,6 +81,16 @@ exports[`kb verify a bundle outside Notes/, root taken from where its configurat
   ⚠ 0 errors, 2 warning(s)"
 `;
 
+exports[`kb verify formatting values the formatter cannot honour are errors 1`] = `
+"exit 1
+  ✖ Notes/_Configuration_/Configuration.yaml — formatting.prose.headings.case is \`title\`; expected \`sentence\` or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
+  ✖ Notes/_Configuration_/Configuration.yaml — formatting.prose.headings.spacing is \`lots\`; expected a number of empty lines or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
+  ✖ Notes/_Configuration_/Configuration.yaml — formatting.prose.tables needs \`max_columns\` and \`max_words_per_cell\` as numbers, or no key at all, in Notes/_Configuration_/Configuration.yaml
+
+  Checked 0 markdown files (0 concepts)
+  ✖ 3 error(s), 0 warning(s)"
+`;
+
 exports[`kb verify no configuration: the bundle root is unknown 1`] = `
 "exit 2
 No _Configuration_/Configuration.yaml found, so the bundle root is unknown: run /xnd:kb-update to install one, or pass --config"
@@ -97,6 +107,209 @@ exports[`kb verify two configurations: one must be named 2`] = `
   ✓ Bundle is OKF-conformant, no warnings"
 `;
 
+exports[`a bundle rooted at "/", with an Ignore.md verify: only the bundle, zones honoured, quoted values read as values, names with ( and ' covered 1`] = `
+"exit 0
+  ⚠ Notes/Dates.md — content past its stale_after date (2020-01-01) — re-verify
+  ⚠ Notes/People/index.md — directory file not listed in index: Sam Roe (sroe).md
+
+  Checked 14 markdown files (9 concepts)
+  ⚠ 0 errors, 2 warning(s)
+  · 1 house-rule finding(s) suppressed in immutable zones — run with --strict to see them"
+`;
+
+exports[`a bundle rooted at "/", with an Ignore.md verify --strict: the archive's findings, labelled 1`] = `
+"exit 0
+  ⚠ Notes/Dates.md — content past its stale_after date (2020-01-01) — re-verify
+  ⚠ Notes/People/index.md — directory file not listed in index: Sam Roe (sroe).md
+  ⚠ [immutable] Notes/_Plans/_Archive/Old Plan.md — broken link: Gone.md
+
+  Checked 14 markdown files (9 concepts)
+  ⚠ 0 errors, 3 warning(s)"
+`;
+
+exports[`a bundle rooted at "/", with an Ignore.md format: zones, the ignore list and dates_exclude skipped without formatting.exclude 1`] = `
+"exit 1
+  would format  Notes/Dates.md
+  would format  Notes/Page.mdx
+
+  13 file(s) checked, 2 not formatted, 0 finding(s) to fix by hand, 6 skipped (ignored, excluded or in a zone)"
+`;
+
+exports[`a bundle rooted at "/", with an Ignore.md format: zones, the ignore list and dates_exclude skipped without formatting.exclude 2`] = `
+"exit 0
+  formatted  Notes/Dates.md
+  formatted  Notes/Page.mdx
+
+  13 file(s) checked, 2 formatted, 0 finding(s) to fix by hand, 6 skipped (ignored, excluded or in a zone)"
+`;
+
+exports[`a bundle rooted at "/", with an Ignore.md format: zones, the ignore list and dates_exclude skipped without formatting.exclude 3`] = `
+"═══ Build/Out.md
+Built, no front matter.
+
+═══ Document Generator/Output/Deliverable.md
+---
+type: Page
+description: A generated deliverable.
+---
+
+# Deliverable
+
+Hard
+wrapped.
+
+═══ Notes/Dates.md
+---
+type: Page
+description: Dates the rule rewrites, and the ones it keeps.
+stale_after: "2020-01-01"
+---
+
+# Dates
+
+Decided 2026.10.17, logged 2026-05-11 07:33:46 +0200. See "Screen Recording 2026-10-23 at 16.12.58.mov".
+
+═══ Notes/Ignore.md
+---
+type: Page
+description: What the bundle leaves out, in gitignore syntax.
+---
+
+# Ignore list
+
+\`\`\`gitignore
+Workbench/
+Temp/
+\`\`\`
+
+═══ Notes/Page.mdx
+import A from './a'
+import B from './b'
+
+{/* one */}
+{/* two */}
+
+Text line one text line two on 2026.10.17 and {props.date ?? '2026-01-01'}.
+
+═══ Notes/People/Jane Doe (jdoe).md
+---
+type: Page
+description: A person.
+---
+
+# Jane Doe (jdoe)
+
+═══ Notes/People/Pat O'Brien.md
+---
+type: Page
+description: A person.
+---
+
+# Pat O'Brien
+
+═══ Notes/People/Sam Roe (sroe).md
+---
+type: Page
+description: A person.
+---
+
+# Sam Roe (sroe)
+
+═══ Notes/People/index.md
+# People
+
+- [Jane Doe](Jane%20Doe%20%28jdoe%29.md)
+- [Pat O'Brien](Pat%20O%27Brien.md)
+
+═══ Notes/Quoted.md
+---
+type: "Page"
+description: "Quoted values read like bare ones."
+stale_after: "2099-01-08T00:00:00Z"
+---
+
+# Quoted
+
+═══ Notes/_External/Vendor/Page.md
+---
+type: Page
+description: Upstream's page, kept in upstream's form.
+---
+
+# Page
+
+Hard
+wrapped, with [an upstream link](/docs/elsewhere.md).
+
+═══ Notes/_External/Vendor/index.md
+# Vendor
+
+- [Upstream page](Page.md)
+- [Upstream sibling](../Other/Page.md)
+
+═══ Notes/_Plans/_Archive/Old Plan.md
+---
+type: Page
+description: An archived plan.
+---
+
+# Old plan
+
+Hard
+wrapped, and a [broken link](Gone.md).
+
+═══ Notes/index.md
+# Notes
+
+- [Ignore list](Ignore.md)
+- [Quoted](Quoted.md)
+- [Dates](Dates.md)
+- [People](People/index.md)
+- [Vendor](_External/Vendor/index.md)
+
+═══ Notes/log.md
+# Log
+
+## 2026-11-17
+
+* Entry written on 2026-11-16, kept in ISO by \`naming.dates_exclude\`.
+
+═══ Temp/Scratch.md
+Hard
+wrapped, no front matter.
+
+═══ Workbench/Notes.md
+Hard
+wrapped, no front matter.
+
+═══ Workbench/node_modules/x/README.md
+Built, no front matter.
+
+═══ index.md
+---
+okf_version: "0.2"
+---
+
+# Root
+
+- [Notes](Notes/index.md)
+
+═══ node_modules/pkg/README.md
+Built, no front matter.
+
+═══ vendor/lib/README.md
+Built, no front matter.
+"
+`;
+
+exports[`a bundle rooted at "/", with an Ignore.md format with scope bundle: the hard floor applies 1`] = `
+"exit 1
+  would format  Notes/Dates.md
+  would format  Notes/Page.mdx
+
+  11 file(s) checked, 2 not formatted, 0 finding(s) to fix by hand, 8 skipped (ignored, excluded or in a zone)"
+`;
+
 exports[`kb format check, format, then check again 1`] = `
 "exit 1
   would format  Notes/Guide.md
@@ -109,7 +322,7 @@ exports[`kb format check, format, then check again 1`] = `
   by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
   by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
 
-  5 file(s) checked, 5 not formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+  5 file(s) checked, 5 not formatted, 4 finding(s) to fix by hand, 3 skipped (ignored, excluded or in a zone)"
 `;
 
 exports[`kb format check, format, then check again 2`] = `
@@ -124,7 +337,7 @@ exports[`kb format check, format, then check again 2`] = `
   by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
   by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
 
-  5 file(s) checked, 5 formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+  5 file(s) checked, 5 formatted, 4 finding(s) to fix by hand, 3 skipped (ignored, excluded or in a zone)"
 `;
 
 exports[`kb format check, format, then check again 3`] = `
@@ -258,19 +471,19 @@ exports[`kb format check, format, then check again 4`] = `
   by hand  Notes/Guide.md:14 — bullet opens with a bold title: make the title a heading and the text its paragraph; bold only for \`- **Key**: value\`
   by hand  Notes/Guide.md:32 — heading looks like Title Case: use sentence case, keep proper nouns
 
-  5 file(s) checked, 0 not formatted, 4 finding(s) to fix by hand, 3 skipped (immutable, generated or excluded)"
+  5 file(s) checked, 0 not formatted, 4 finding(s) to fix by hand, 3 skipped (ignored, excluded or in a zone)"
 `;
 
 exports[`kb format named files only 1`] = `
 "exit 1
   would format  README.md
 
-  1 file(s) checked, 1 not formatted, 0 finding(s) to fix by hand, 1 skipped (immutable, generated or excluded)"
+  1 file(s) checked, 1 not formatted, 0 finding(s) to fix by hand, 1 skipped (ignored, excluded or in a zone)"
 `;
 
 exports[`kb format no formatting key: nothing changes 1`] = `
 "exit 0
-  3 file(s) checked, 0 formatted, 0 finding(s) to fix by hand, 1 skipped (immutable, generated or excluded)"
+  3 file(s) checked, 0 formatted, 0 finding(s) to fix by hand, 1 skipped (ignored, excluded or in a zone)"
 `;
 
 exports[`kb format no configuration: nothing changes 1`] = `
@@ -280,30 +493,15 @@ No _Configuration_/Configuration.yaml found: no formatting rules, nothing to cha
 
 exports[`kb format values it cannot honour: refuses before touching a file 1`] = `
 "exit 2
-formatting.prose.wrapping is 80: hard-wrapping at a column is not implemented; set \`never\` or \`preserve\` in Notes/_Configuration_/Configuration.yaml
 formatting.prose.headings.case is \`title\`; expected \`sentence\` or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
 formatting.prose.headings.spacing is \`lots\`; expected a number of empty lines or \`preserve\`, in Notes/_Configuration_/Configuration.yaml
 formatting.prose.tables needs \`max_columns\` and \`max_words_per_cell\` as numbers, or no key at all, in Notes/_Configuration_/Configuration.yaml"
 `;
 
-exports[`kb format the named configuration's rules 1`] = `
-"exit 0
-  formatted  Handbook/index.md
-  formatted  Wiki/index.md
-
-  2 file(s) checked, 2 formatted, 0 finding(s) to fix by hand, 0 skipped (immutable, generated or excluded)"
-`;
-
-exports[`kb format the named configuration's rules 2`] = `
-"═══ Handbook/index.md
-# Handbook
-
-Hard wrapped.
-
-═══ Wiki/index.md
-# Wiki
-
-Hard wrapped. On 17.10.2026.
+exports[`kb format as the PostToolUse hook, with values it cannot honour: the other rules apply, exit 0 1`] = `
+"═══ README.md
+# Untouched
+Hard wrapped on 2026.10.17.
 "
 `;
 
@@ -425,5 +623,26 @@ Some
 text.
 ## Second
 More.
+"
+`;
+
+exports[`kb format the named configuration's rules 1`] = `
+"exit 0
+  formatted  Handbook/index.md
+  formatted  Wiki/index.md
+
+  2 file(s) checked, 2 formatted, 0 finding(s) to fix by hand, 0 skipped (ignored, excluded or in a zone)"
+`;
+
+exports[`kb format the named configuration's rules 2`] = `
+"═══ Handbook/index.md
+# Handbook
+
+Hard wrapped.
+
+═══ Wiki/index.md
+# Wiki
+
+Hard wrapped. On 17.10.2026.
 "
 `;

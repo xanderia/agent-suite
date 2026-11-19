@@ -4,6 +4,25 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.1.0 — 2026.11.17
+
+**`xnd` on a bundle rooted at `/`, and column wrapping.** Found by running 1.0.0 on such a bundle.
+
+- **Zones match with `layout.root: "/"`.** The root is normalised (`/`, `./` and `.` mean the repository), so zone globs, which stay relative to `layout.root`, no longer become absolute paths that match nothing.
+- **One file listing for verify, format and the hook.** `.gitignore` is respected (tracked files it matches included), `zones.ignore: file` adds the gitignore-syntax patterns in the fenced blocks of `{metadata_dir}/Ignore.md`, and the verifier applies the hard floor (`.git/`, `node_modules/`, `Build/`, `dist/`, `.claude/`, `.next/`, `target/`, `vendor/`). Before, the verifier walked every folder under the root.
+- **Front matter is parsed as YAML.** A quoted `stale_after` no longer counts as past, a quoted `type` matches the vocabulary, a date-only `stale_after` is stale from the day after it, and front matter no YAML reader accepts is now an error.
+- **Index coverage compares link targets**, percent-decoded and resolved, so `Full Name (id).md` linked as `%28id%29` counts as listed.
+- **The hook no longer fails every edit on a bad configuration value.** It skips that rule and applies the rest; `xnd kb format` still refuses, and `xnd kb verify` now reports such values as errors.
+- **Column wrapping** (`formatting.prose.wrapping: <width>`), documented since 0.14.0, is implemented: unwrap, then wrap at the width in code points. List items continue under their text, quotes keep `>`, code, tables, headings, HTML and hard-break lines stay; code spans, links and tags are never broken, and no line is made to start with a block marker. `.mdx` keeps its line breaks under a width.
+- **MDX:** ESM lines (`import`, `export`) and `{…}` expressions are verbatim under every setting. Under `never`, 1.0.0 joined consecutive `import` lines into one, which no longer compiles.
+- **Dates kept in ISO:** timestamps with a space before the time, quoted file names, tags with attributes, MDX expressions.
+- **New optional keys:** `formatting.scope` (`repository`, the default, or `bundle`), `formatting.prose.wrapping_exclude`, `naming.dates_exclude`, `zones.vendored`.
+- **Documented:** the formatter's one baseline rule (a formatted file ends in exactly one newline), that zone globs are relative to `layout.root`, the `Ignore.md` format, and that the verifier reads `.md` only.
+
+Migration: `Update Migration.md` entries `1.1.0-A`, `1.1.0-B` and `1.1.0-C`; `1.0.0-B` and `0.13.0-A` gained a warning.
+
+
+
 ## 1.0.0 — 2026.11.05
 
 **The XANDERIA Agent Suite, with its own CLI.**

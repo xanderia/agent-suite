@@ -5,9 +5,11 @@
 
 import chalk from 'chalk'
 import { readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { dirname, join, resolve } from 'path'
 
 import { type Configuration, getList, getZoneGlobs } from '../Config.ts'
+import { listMarkdown, readIgnoreList } from '../Files.ts'
+import { readFormatConfig } from './Format.ts'
 
 
 
@@ -24,10 +26,13 @@ function getChalk()
  *
  * The three hard conformance rules are identical in v0.1 and v0.2; v0.2 only adds *optional*
  * frontmatter families (`sources`, `generated`, `verified`, `status`, `stale_after`) — all of which
- * are non-errors when absent. The flat line-anchored parseFrontmatter() reads only column-0 keys;
- * the nested `verified`/`generated` families are read by the indent-aware parseTrustLifecycle().
+ * are non-errors when absent. Front matter is parsed as YAML, so a quoted value reads like a bare one.
  * `xnd kb verify --trust` reports the derived trust-tier distribution, and a past `stale_after`
  * date raises a warning.
+ *
+ * Files come from the shared listing (Files.ts): `.md` under `layout.root`, minus the hard floor and the
+ * ignore strategy. Files in `zones.vendored` (upstream documentation kept in upstream's form) get their
+ * front matter linted, but no link or index check.
  */
 
 type VerifyIssue =
@@ -40,104 +45,107 @@ type VerifyIssue =
 }
 
 
-function getMarkdownFilesFromDir(dirPath: string): string[]
+type FrontMatter =
 {
-    const files: string[] = []
+    Fields:                                                 Record<string, unknown> | null      // null: present, but not a YAML mapping
+    Problem:                                                string | null
+}
+
+
+
+/**
+ * The YAML front matter, or null when the file has none.
+ */
+function parseFrontmatter(content: string): FrontMatter | null
+{
+    if (!content.startsWith('---\n')) return null
+
+    const end = content.indexOf('\n---', 3)
+    if (end === -1) return null
 
     try
     {
-        const entries = readdirSync(dirPath, { withFileTypes: true })
-
-        for (const entry of entries)
+        const parsed = Bun.YAML.parse(content.slice(4, end)) as unknown
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
         {
-            const fullPath = join(dirPath, entry.name)
-            if (entry.isFile() && entry.name.toLowerCase().endsWith('.md'))
-            {
-                files.push(fullPath)
-            }
-            else if (entry.isDirectory())
-            {
-                files.push(...getMarkdownFilesFromDir(fullPath))
-            }
+            return { Fields: null, Problem: 'not a mapping' }
         }
-
-        return files.sort()
+        return { Fields: parsed as Record<string, unknown>, Problem: null }
     }
-    catch (error)
+    catch (problem)
     {
-        return []
+        return { Fields: null, Problem: problem instanceof Error ? problem.message : String(problem) }
     }
 }
+
+
+
+function getText(value: unknown): string | null
+{
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
 
 
 /**
- * Extract the YAML frontmatter block (as raw lines) or null when absent.
- * Line-based subset parser — enough for conformance checks, no YAML dependency.
+ * Every `by:` under `verified`, whether it is one mapping or a list of them.
  */
-function parseFrontmatter(content: string): { fields: Record<string, string> } | null
+function getVerifiedActors(value: unknown): string[]
 {
-    if (!content.startsWith('---\n')) return null
-
-    const end = content.indexOf('\n---', 3)
-    if (end === -1) return null
-
-    const fields: Record<string, string> = {}
-    for (const line of content.slice(4, end).split('\n'))
-    {
-        const match = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/)
-        if (match) fields[match[1]] = match[2].trim()
-    }
-
-    return { fields }
+    const entries = Array.isArray(value) ? value : [ value ]
+    return entries.flatMap((entry) => (entry !== null && typeof entry === 'object' && typeof (entry as Record<string, unknown>)['by'] === 'string') ? [ (entry as Record<string, string>)['by'] ] : [])
 }
+
 
 
 /**
- * v0.2 trust/lifecycle extraction. The flat parseFrontmatter() above only sees column-0 keys, so
- * the nested `generated` / `verified` families need this indent-aware pass. Still no YAML dependency:
- * the frontmatter here is simple and predictable (2-space indent, scalar values, at most one list).
+ * Whether a `stale_after` value lies in the past: a bare date counts from the day after it, a timestamp
+ * from its instant. Null when the value is no date at all.
  */
-type TrustLifecycle =
+function isPast(value: unknown, now: Date): boolean | null
 {
-    verifiedActors: string[]                                                            // every `by:` under `verified`
-    status: string | null
-    staleAfter: string | null                                                          // YYYY-MM-DD
+    const text = value instanceof Date ? value.toISOString() : String(value)
+    const instant = Date.parse(text)
+    if (Number.isNaN(instant)) return null
+
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text < now.toISOString().slice(0, 10) : instant < now.getTime()
 }
 
 
-function parseTrustLifecycle(content: string): TrustLifecycle | null
+
+/**
+ * Every file an index links to, as absolute paths: inline links and reference definitions, percent-decoded
+ * and resolved against the index's folder. Matching paths rather than names is what makes `%28` and `(` agree.
+ */
+function getLinkedPaths(fromDir: string, body: string): Set<string>
 {
-    if (!content.startsWith('---\n')) return null
+    const withoutCode = body.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '')
+    const targets = [
+        ...[ ...withoutCode.matchAll(/\]\(((?:[^()]|\([^()]*\))+)\)/g) ].map((match) => match[1]),
+        ...[ ...withoutCode.matchAll(/^\s*\[[^\]]+\]:\s*(\S+)/gm) ].map((match) => match[1]),
+    ]
+    const linked = new Set<string>()
 
-    const end = content.indexOf('\n---', 3)
-    if (end === -1) return null
-
-    const result: TrustLifecycle = { verifiedActors: [], status: null, staleAfter: null }
-    let section: string | null = null                                                  // current top-level family
-
-    for (const line of content.slice(4, end).split('\n'))
+    for (const raw of targets)
     {
-        const top = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/)                   // a column-0 key ends any nested block
-        if (top)
+        let target = raw.trim().replace(/^<(.*)>$/, '$1').replace(/\s+["'(].*$/, '')               // `<…>` destination; a title after it
+        if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) continue
+
+        target = target.split('#')[0]
+        try
         {
-            section = top[1]
-            if (section === 'status')      result.status = top[2].trim() || null
-            if (section === 'stale_after') result.staleAfter = top[2].trim() || null
-            if (section === 'verified')                                                // inline form: verified: [{ by: human:alex }]
-            {
-                for (const m of top[2].matchAll(/by:\s*([^,}\]]+)/g)) result.verifiedActors.push(m[1].trim())
-            }
-            continue
+            target = decodeURIComponent(target)
         }
-        if (section === 'verified')                                                    // block list / bare mapping under verified
+        catch
         {
-            const by = line.match(/^\s*(?:-\s*)?by:\s*(.+)$/)
-            if (by) result.verifiedActors.push(by[1].trim())
+            // malformed escape: compare the raw target
         }
+        if (target !== '') linked.add(resolve(fromDir, target))
     }
 
-    return result
+    return linked
 }
+
 
 
 /**
@@ -168,6 +176,7 @@ type BundleConfig =
 {
     Path:                                                   string                             // the configuration file, repository-relative
     Immutable:                                              Bun.Glob[]                         // `zones.immutable` — zones that may never be edited
+    Vendored:                                               Bun.Glob[]                         // `zones.vendored` — upstream documentation in upstream's form
     Types:                                                  string[]                           // `vocabulary.types` — the project's declared `type` vocabulary
     BasePrompt:                                             string | null                      // `layout.base_prompt` — regenerated from this config
     Raw:                                                    Record<string, any>
@@ -181,6 +190,7 @@ function readBundleConfig(configuration: Configuration): BundleConfig
     return {
         Path:                                               configuration.Path,
         Immutable:                                          getZoneGlobs(configuration, 'immutable'),
+        Vendored:                                           getZoneGlobs(configuration, 'vendored'),
         Types:                                              getList(parsed['vocabulary']?.['types']),
         BasePrompt:                                         typeof parsed['layout']?.['base_prompt'] === 'string' ? parsed['layout']['base_prompt'] : null,
         Raw:                                                parsed,
@@ -320,25 +330,33 @@ function checkRelativeLinks(fromDir: string, relFile: string, content: string, i
 export async function verifyBundle(projectRoot: string, configuration: Configuration, showTrust: boolean = false, strict: boolean = false): Promise<number>
 {
     const c = getChalk()
-    const notesRoot = join(projectRoot, configuration.Root)
     const issues: VerifyIssue[] = []
     const config = readBundleConfig(configuration)
+    const now = new Date()
 
-    const allMarkdown = getMarkdownFilesFromDir(notesRoot)
+    const ignoreList = readIgnoreList(projectRoot, configuration)
+    for (const problem of [ ignoreList.Error, readFormatConfig(projectRoot, configuration).Error ].filter((text) => text !== null).flatMap((text) => text.split('\n')))
+    {
+        issues.push({ file: config.Path, message: problem, level: 'error', rule: 'house', immutable: false })
+    }
+
+    const allMarkdown = listMarkdown(projectRoot, configuration, 'bundle', ignoreList.Patterns).Files.filter((file) => file.toLowerCase().endsWith('.md'))
+    const siblings = Map.groupBy(allMarkdown, (file) => dirname(file))
     const conceptCount = { value: 0 }
     const tiers = { 'human-reviewed': 0, 'machine-confirmed': 0, 'unverified': 0 }       // v0.2 trust distribution
-    const todayStr = new Date().toISOString().slice(0, 10)                               // YYYY-MM-DD, for stale_after
 
-    for (const filepath of allMarkdown)
+    for (const relFile of allMarkdown)
     {
-        const relFile = filepath.replace(projectRoot + '/', '')
+        const filepath = join(projectRoot, relFile)
         const immutable = isImmutablePath(relFile, config.Immutable)
-        const name = filepath.split('/').pop() ?? ''
+        const vendored = isImmutablePath(relFile, config.Vendored)
+        const name = relFile.split('/').pop() ?? ''
         const isReserved = name === 'index.md' || name === 'log.md'
-        const isBundleRootIndex = filepath === join(notesRoot, 'index.md')
+        const isBundleRootIndex = relFile === join(configuration.Root, 'index.md')
         const content = readFileSync(filepath, 'utf-8')
         const frontmatter = parseFrontmatter(content)
-        const fromDir = filepath.slice(0, filepath.lastIndexOf('/'))
+        const fields = frontmatter?.Fields ?? null
+        const fromDir = dirname(filepath)
 
         if (!isReserved)
         {
@@ -348,35 +366,48 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
             {
                 issues.push({ file: relFile, message: 'missing or unparseable YAML frontmatter', level: 'error', rule: 'spec', immutable })
             }
-            else if (!frontmatter.fields['type'])
+            else if (!fields)
+            {
+                issues.push({ file: relFile, message: `unparseable YAML frontmatter: ${frontmatter.Problem}`, level: 'error', rule: 'spec', immutable })
+            }
+            else if (!getText(fields['type']))
             {
                 issues.push({ file: relFile, message: 'frontmatter has no non-empty `type` field', level: 'error', rule: 'spec', immutable })
             }
-            else if (config.Types.length > 0 && !config.Types.includes(frontmatter.fields['type']))
+            else if (config.Types.length > 0 && !config.Types.includes(getText(fields['type']) ?? ''))
             {
-                issues.push({ file: relFile, message: `type \`${frontmatter.fields['type']}\` is not in \`vocabulary.types\``, level: 'warning', rule: 'house', immutable })
+                issues.push({ file: relFile, message: `type \`${getText(fields['type'])}\` is not in \`vocabulary.types\``, level: 'warning', rule: 'house', immutable })
             }
 
-            if (frontmatter && !frontmatter.fields['description'])
+            if (fields)
             {
-                issues.push({ file: relFile, message: 'frontmatter has no `description` (index generation needs it)', level: 'warning', rule: 'house', immutable })
-            }
-
-            const trust = parseTrustLifecycle(content)                                   // v0.2 optional families — never an error when absent
-            if (trust)
-            {
-                tiers[deriveTrustTier(trust.verifiedActors)]++
-
-                if (trust.status && !['draft', 'stable', 'deprecated'].includes(trust.status))
+                if (!getText(fields['description']))
                 {
-                    issues.push({ file: relFile, message: `status \`${trust.status}\` is not one of draft | stable | deprecated (OKF §5.4)`, level: 'warning', rule: 'house', immutable })
+                    issues.push({ file: relFile, message: 'frontmatter has no `description` (index generation needs it)', level: 'warning', rule: 'house', immutable })
+                }
+
+                tiers[deriveTrustTier(getVerifiedActors(fields['verified']))]++                // v0.2 optional families — never an error when absent
+
+                const status = getText(fields['status'])
+                if (status && !['draft', 'stable', 'deprecated'].includes(status))
+                {
+                    issues.push({ file: relFile, message: `status \`${status}\` is not one of draft | stable | deprecated (OKF §5.4)`, level: 'warning', rule: 'house', immutable })
                 }
 
                 // `stale_after` is a producer's promise to re-verify. A deprecated document makes no
                 // such promise — it is history, not stale guidance — so the check does not apply.
-                if (trust.staleAfter && trust.staleAfter < todayStr && trust.status !== 'deprecated')
+                const staleAfter = fields['stale_after']
+                if (staleAfter !== undefined && staleAfter !== null && status !== 'deprecated')
                 {
-                    issues.push({ file: relFile, message: `content past its stale_after date (${trust.staleAfter}) — re-verify`, level: 'warning', rule: 'house', immutable })
+                    const past = isPast(staleAfter, now)
+                    if (past === null)
+                    {
+                        issues.push({ file: relFile, message: `stale_after \`${String(staleAfter)}\` is not a date`, level: 'warning', rule: 'house', immutable })
+                    }
+                    else if (past)
+                    {
+                        issues.push({ file: relFile, message: `content past its stale_after date (${staleAfter instanceof Date ? staleAfter.toISOString() : String(staleAfter)}) — re-verify`, level: 'warning', rule: 'house', immutable })
+                    }
                 }
             }
         }
@@ -387,18 +418,19 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
                 issues.push({ file: relFile, message: 'index.md must not contain frontmatter (only the bundle root may declare okf_version)', level: 'error', rule: 'spec', immutable })
             }
 
-            checkRelativeLinks(fromDir, relFile, content, issues, 'error', immutable)       // index links must resolve
-
-            // Coverage: every concept .md in this directory should be listed in its index
-            const body = frontmatter ? content.slice(content.indexOf('\n---', 3) + 4) : content
-            for (const entry of readdirSync(fromDir, { withFileTypes: true }))
+            if (!vendored)
             {
-                if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'index.md' && entry.name !== 'log.md')
+                checkRelativeLinks(fromDir, relFile, content, issues, 'error', immutable)   // index links must resolve
+
+                // Coverage: every concept .md in this directory should be linked from its index
+                const body = frontmatter ? content.slice(content.indexOf('\n---', 3) + 4) : content
+                const linked = getLinkedPaths(fromDir, body)
+                for (const sibling of siblings.get(dirname(relFile)) ?? [])
                 {
-                    const encoded = encodeURIComponent(entry.name).replace(/%2F/g, '/')
-                    if (!body.includes(entry.name) && !body.includes(encoded))
+                    const siblingName = sibling.split('/').pop() ?? ''
+                    if (siblingName !== 'index.md' && siblingName !== 'log.md' && !linked.has(join(projectRoot, sibling)))
                     {
-                        issues.push({ file: relFile, message: `directory file not listed in index: ${entry.name}`, level: 'warning', rule: 'house', immutable })
+                        issues.push({ file: relFile, message: `directory file not listed in index: ${siblingName}`, level: 'warning', rule: 'house', immutable })
                     }
                 }
             }
@@ -413,7 +445,7 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
             checkLogHeadings(relFile, content, issues, immutable)
         }
 
-        if (!isReserved)
+        if (!isReserved && !vendored)
         {
             checkRelativeLinks(fromDir, relFile, content, issues, 'warning', immutable)     // concept links may point to not-yet-written knowledge
         }

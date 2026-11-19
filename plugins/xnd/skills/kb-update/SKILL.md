@@ -74,16 +74,20 @@ The anchor lives in one of the project's agent instruction files, `AGENTS.md` or
    | `layout.task_list` | Optional. The project's task list; `/xnd:project-review` puts a link to each new report as its first body line. Absent → no link. Never ask for it as a missing key |
    | `naming.files` / `naming.folders` | Case convention for new files and folders |
    | `naming.dates` | Date format for **every date a person reads** — filenames, headings, prose, tables. Not for what OKF fixes as ISO `YYYY-MM-DD`: frontmatter timestamps and `log.md` date headings (§9). Code, URLs and identifiers keep their own form. Older installs call it `naming.dates_in_filenames` ([0.13.0-A](../../Update%20Migration.md#0130-a--date-format-scoped-to-filenames)) |
+   | `naming.dates_exclude` | Optional. Repository-relative globs where `xnd kb format` leaves ISO dates alone, e.g. `**/log.md` for a project that keeps ISO in log entries too (1.1.0) |
    | `naming.reserved` / `naming.reserved_folders` | Names that keep their given form regardless of case rules |
-   | `formatting.prose.wrapping` | Line breaks in Markdown prose (`.md`, `.mdx`): `never` (one line per paragraph), `preserve` (left alone) or a column width. Absent before 0.14.0 ([0.14.0-A](../../Update%20Migration.md#0140-a--no-prose-wrapping-rule)) |
+   | `formatting.prose.wrapping` | Line breaks in Markdown prose (`.md`, `.mdx`): `never` (one line per paragraph), `preserve` (left alone) or a column width (wrapped at that many characters; `.mdx` keeps its breaks under a width; implemented since 1.1.0). Absent before 0.14.0 ([0.14.0-A](../../Update%20Migration.md#0140-a--no-prose-wrapping-rule)) |
+   | `formatting.prose.wrapping_exclude` | Optional. Repository-relative globs the wrapping rule leaves alone, every other rule still applying (1.1.0) |
    | `formatting.prose.headings.*` | `tree: bushy \| preserve`, `spacing: <empty lines above # and ##> \| preserve`, `case: sentence \| preserve`, `proper_nouns: [...]` (names `case: sentence` never reports) |
    | `formatting.prose.lists.bold_titles` | `report` a bullet that opens with a bold title, or `allow` it |
    | `formatting.prose.tables` | `max_columns` and `max_words_per_cell` beyond which a table is reported; absent → never |
-   | `formatting.exclude` | Repository-relative globs `xnd kb format` never touches, beyond `zones.immutable` and `zones.generated` |
+   | `formatting.scope` | Optional. `repository` (the default: every Markdown file git lists) or `bundle` (only `layout.root`, minus the hard floor). Either way minus the ignore strategy (1.1.0) |
+   | `formatting.exclude` | Repository-relative globs `xnd kb format` never touches, beyond `zones.immutable`, `zones.generated` and `zones.vendored` |
    | `vocabulary.types` / `vocabulary.tags` | The project's `type` and tag vocabularies |
-   | `zones.ignore` | `gitignore` (live link) or `file` (`{Meta}/Ignore.md`) |
+   | `zones.ignore` | `gitignore` (live link) or `file` (`{Meta}/Ignore.md`, on top of `.gitignore`) |
    | `zones.immutable` | Glob patterns never to edit |
    | `zones.generated` | Files linted but never content-edited |
+   | `zones.vendored` | Optional. Upstream documentation kept in upstream's form: never formatted, front matter linted, links and index coverage not checked (1.1.0) |
    | `verifier` | Shell command to lint the bundle, or `null`. The suite's own is `xnd kb verify` |
    | `title` | Prose title for reports |
 
@@ -91,7 +95,9 @@ The anchor lives in one of the project's agent instruction files, `AGENTS.md` or
 
    **`layout.root` and `layout.metadata_dir` are independent.** They are often the same directory, but must never be assumed equal — a project may set `root: "/"` (everything is knowledge) while keeping `metadata_dir: "Notes"`.
 
-   **Every `formatting` key is optional and off when absent** — the `formatting.prose.headings`, `lists`, `tables` and `exclude` keys arrived in 1.0.0 ([1.0.0-A](../../Update%20Migration.md#100-a--formatting-rules-not-in-the-configuration)) and are never asked for as missing keys. The plugin's hook and `xnd kb format` apply only what is set.
+   **`zones.*` globs are relative to `layout.root`**, except those that open with `**/`, which match at any depth. With `root: "/"` (or `.`) that is the repository root. `formatting.exclude`, `formatting.prose.wrapping_exclude` and `naming.dates_exclude` are always repository-relative.
+
+   **Every `formatting` key is optional and off when absent** — the `formatting.prose.headings`, `lists`, `tables` and `exclude` keys arrived in 1.0.0 ([1.0.0-A](../../Update%20Migration.md#100-a--formatting-rules-not-in-the-configuration)), `scope` and `wrapping_exclude` in 1.1.0, and none is ever asked for as a missing key. The plugin's hook and `xnd kb format` apply only what is set, plus one baseline: a formatted file ends in exactly one newline. A value the formatter cannot honour stops `xnd kb format` and is an error in `xnd kb verify`; the hook skips that one rule and applies the rest.
 
    **The human is expected to edit this file by hand.** Everything derived from it — above all the base prompt — is regenerated in [Phase 0](#phase-0--verify-the-installation), never patched around.
 
@@ -137,7 +143,7 @@ How line breaks in Markdown prose (`.md`, `.mdx`) are written. Stored as `format
 
 - **`never` (recommended)** — one paragraph, list item or quote paragraph is one line; the editor soft-wraps. A changed sentence diffs as one line instead of re-flowing a paragraph.
 - **`preserve`** — line breaks are the author's; nothing is joined or wrapped.
-- **A column width** such as `100` — prose is hard-wrapped at that column.
+- **A column width** such as `100` — prose is hard-wrapped at that column, counted in characters (code points). List items continue under their text, quotes keep `>` on every line; code, tables, headings, HTML and hard-break lines stay as they are, and a code span, link or tag is never broken. `.mdx` keeps its line breaks under a width, since some MDX renderers print a soft break as `<br>`.
 
 If the bundle has existing files, **sample them first and recommend what is already dominant.** Plain text (`.txt`) is not prose in this sense: it has no Markdown structure, so a formatter cannot tell a wrapped paragraph from a deliberate line. Say so if asked. Tables, headings, code fences and front matter stay line-based under every setting.
 
@@ -148,9 +154,9 @@ The other `formatting` rules — heading tree, heading spacing, sentence-case he
 ### 5. Ignore strategy
 
 - **`.gitignore` link (recommended)** — re-read on *every* run, so it never goes stale. Not a copy.
-- **`{Metadata_Dir}/Ignore.md`** — a dedicated list.
+- **`{Metadata_Dir}/Ignore.md`** — a dedicated list, applied on top of `.gitignore`: the patterns go in fenced code blocks, in gitignore syntax and relative to the repository root, so git itself matches them. Prose around the blocks explains them.
 
-Either way a hard floor always applies and is never configurable: `.git/`, `node_modules/`, `Build/`, `dist/`, `.claude/`, `.next/`, `target/`, `vendor/`.
+Either way a hard floor always applies to the bundle and is never configurable: `.git/`, `node_modules/`, `Build/`, `dist/`, `.claude/`, `.next/`, `target/`, `vendor/`, at any depth. The floor bounds what is knowledge. `xnd kb format` in its default `repository` scope follows git and the ignore list only, so a project's `.claude/` skills keep their formatting; `formatting.scope: bundle` applies the floor there too.
 
 ### 6. Verifier
 

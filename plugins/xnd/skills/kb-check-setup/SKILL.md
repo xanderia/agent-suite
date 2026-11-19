@@ -153,7 +153,7 @@ The plugin ships `xnd` (`xnd kb verify`, `xnd kb format`) in `${CLAUDE_PLUGIN_RO
 - A `bun` executable exists in `~/.bun/bin/`, `/opt/homebrew/bin/` or `/usr/local/bin/`. None found is ⚠️: `xnd` and the format hook stand down without it; Bun installed elsewhere is possible, so say "not found", never "not installed".
 - When `verifier` is `xnd kb verify` and no Bun was found, that is ❌: the configured verifier cannot run. When `verifier` is another command or `null`, add [1.0.0-B](../../Update%20Migration.md#100-b--verifier-is-not-the-bundled-xnd-kb-verify) as information: the bundled one is available, and switching is the human's call.
 
-State that the version Bun reports, and whether `xnd` runs, were not checked: `xnd --version` answers both.
+State that the version Bun reports, and whether `xnd` runs, were not checked: `xnd --version` answers both. A configuration value the formatter cannot honour shows up as an error in `xnd kb verify` (since 1.1.0); the hook skips that one rule and keeps working.
 
 
 

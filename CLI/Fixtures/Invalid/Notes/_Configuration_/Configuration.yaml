@@ -1,3 +1,6 @@
+naming:
+    dates:                  "YYYY.MM.DD"
+
 formatting:
     prose:
         wrapping:           80

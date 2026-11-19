@@ -549,13 +549,13 @@ var chalkStderr = createChalk({ level: stderrColor ? stderrColor.level : 0 });
 var source_default = chalk;
 
 // index.ts
-import { dirname as dirname2 } from "path";
+import { dirname as dirname3 } from "path";
 import { parseArgs } from "util";
 // ../plugins/xnd/.claude-plugin/plugin.json
 var plugin_default = {
   name: "xnd",
   description: "\uD83E\uDD81 XANDERIA Knowledge Base \u2014 portable OKF bundle maintenance, deep codebase review, and plugin lifecycle skills.",
-  version: "1.0.0",
+  version: "1.1.0",
   author: {
     name: "Alex Grafe",
     url: "https://xanderia.one"
@@ -566,8 +566,8 @@ var plugin_default = {
 };
 
 // Commands/Format.ts
-import { readFileSync as readFileSync2, writeFileSync } from "fs";
-import { join as join2, relative as relative2, resolve as resolve2 } from "path";
+import { readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "fs";
+import { join as join3 } from "path";
 
 // Config.ts
 import { readFileSync } from "fs";
@@ -592,14 +592,91 @@ function findConfiguration(ProjectRoot, Explicit) {
   } catch (Problem) {
     return { Configuration: null, Error: `cannot read ${Path}: ${Problem instanceof Error ? Problem.message : Problem}` };
   }
-  const Root = typeof Raw["layout"]?.["root"] === "string" ? Raw["layout"]["root"] : dirname(dirname(Path));
+  const Root = normalizeFolder(typeof Raw["layout"]?.["root"] === "string" ? Raw["layout"]["root"] : dirname(dirname(Path)));
   return { Configuration: { Path, Root, Raw }, Error: null };
+}
+function normalizeFolder(Folder) {
+  const Trimmed = Folder.trim().replace(/^\.?\/+/, "").replace(/\/+$/, "");
+  return Trimmed === "." ? "" : Trimmed;
+}
+function getMetadataDir(Configuration) {
+  const Value = Configuration.Raw["layout"]?.["metadata_dir"];
+  return typeof Value === "string" ? normalizeFolder(Value) : Configuration.Root;
 }
 function getList(Value) {
   return Array.isArray(Value) ? Value.filter((Entry) => typeof Entry === "string") : [];
 }
 function getZoneGlobs(Configuration, Zone) {
   return getList(Configuration.Raw["zones"]?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith("**/") ? Pattern : join(Configuration.Root, Pattern)));
+}
+
+// Files.ts
+import { existsSync, mkdtempSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join as join2, relative as relative2, resolve as resolve2 } from "path";
+var HardFloor = new Set([".git", "node_modules", "Build", "dist", ".claude", ".next", "target", "vendor"]);
+function readIgnoreList(ProjectRoot, Configuration) {
+  const Mode = Configuration.Raw["zones"]?.["ignore"] ?? "gitignore";
+  if (Mode === "gitignore") {
+    return { Patterns: null, Error: null };
+  }
+  if (Mode !== "file") {
+    return { Patterns: null, Error: `zones.ignore is \`${Mode}\`; expected \`gitignore\` or \`file\`, in ${Configuration.Path}` };
+  }
+  const Path = join2(getMetadataDir(Configuration), "Ignore.md");
+  let Content;
+  try {
+    Content = readFileSync2(join2(ProjectRoot, Path), "utf-8");
+  } catch {
+    return { Patterns: null, Error: `zones.ignore is \`file\`, but ${Path} does not exist` };
+  }
+  const Patterns = [...Content.matchAll(/^[ \t]*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm)].flatMap((Match) => Match[2].split(`
+`)).map((Line) => Line.trim()).filter((Line) => Line !== "" && !Line.startsWith("#"));
+  if (Patterns.length === 0) {
+    return { Patterns: null, Error: `${Path} holds no fenced block of gitignore patterns` };
+  }
+  return { Patterns, Error: null };
+}
+function isInBundle(File, Root) {
+  return Root === "" || File.startsWith(Root + "/");
+}
+function isUnderFloor(File) {
+  return File.split("/").slice(0, -1).some((Segment) => HardFloor.has(Segment));
+}
+function getIgnored(ProjectRoot, Files, Patterns) {
+  if (Files.length === 0) {
+    return new Set;
+  }
+  const Directory = Patterns === null ? null : mkdtempSync(join2(tmpdir(), "xnd-ignore-"));
+  try {
+    const Arguments = ["git"];
+    if (Directory !== null) {
+      writeFileSync(join2(Directory, "exclude"), (Patterns ?? []).join(`
+`) + `
+`);
+      Arguments.push("-c", `core.excludesFile=${join2(Directory, "exclude")}`);
+    }
+    Arguments.push("check-ignore", "--no-index", "-z", "--stdin");
+    const Result = Bun.spawnSync(Arguments, { cwd: ProjectRoot, stdin: Buffer.from(Files.join("\x00")) });
+    return new Set(Result.stdout.toString().split("\x00").filter(Boolean));
+  } finally {
+    if (Directory !== null) {
+      rmSync(Directory, { recursive: true, force: true });
+    }
+  }
+}
+function listMarkdown(ProjectRoot, Configuration, Scope, Patterns, Paths = []) {
+  const Candidates = Paths.length > 0 ? Paths.map((Path) => relative2(ProjectRoot, resolve2(Path))) : Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md", "*.mdx"], { cwd: ProjectRoot }).stdout.toString().split("\x00").filter((File) => File !== "" && existsSync(join2(ProjectRoot, File)));
+  const Markdown = [...new Set(Candidates)].filter((File) => /\.mdx?$/i.test(File) && !File.startsWith("..")).sort();
+  const OutOfScope = Scope === "bundle" ? Markdown.filter((File) => !isInBundle(File, Configuration.Root) || isUnderFloor(File)) : [];
+  const Ignored = getIgnored(ProjectRoot, Markdown, Patterns);
+  for (const File of OutOfScope) {
+    Ignored.add(File);
+  }
+  return {
+    Files: Markdown.filter((File) => !Ignored.has(File)),
+    Ignored: Markdown.filter((File) => Ignored.has(File))
+  };
 }
 
 // Commands/Format.ts
@@ -630,16 +707,32 @@ var _Module_ = {
     SetextUnderline: /^ {0,3}(=+|-+)\s*$/,
     LinkDefinition: /^\s*\[[^\]]+\]:\s/,
     HardBreak: /( {2,}|\\|<br\s*\/?>)$/,
-    ISODate: /(?<![\w./#@:-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-]|\.\w|:\d)/g,
-    InlineVerbatim: /(`+)[\s\S]*?\1|\]\((?:[^()]|\([^()]*\))*\)|<!--.*?-->|<[^>\s]+>|https?:\/\/[^\s)>\]]+/g
+    ISODate: /(?<![\w./#@:-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-]|\.\w|:\d|[ \t]+\d{1,2}:\d{2})/g,
+    InlineVerbatim: /(`+)[\s\S]*?\1|\]\((?:[^()]|\([^()]*\))*\)|<!--.*?-->|<[A-Za-z\/!][^>]*>|https?:\/\/[^\s)>\]]+|"[^"\n]*\.[A-Za-z0-9]{1,5}"|\u201C[^\u201D\n]*\.[A-Za-z0-9]{1,5}\u201D/g,
+    MDXExpression: /\{[^{}\n]*\}/g,
+    MDXBlock: /^(?:(?:import|export)\s|\s*\{)/,
+    WrapGroup: /(`+)[\s\S]*?\1|!?\[(?:[^\[\]]|\[[^\]]*\])*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?|<[^>\n]+>|\{[^{}\n]*\}/g
   }
 };
-function getVerbatimMask(Lines) {
+function getVerbatimMask(Lines, isMDX = false) {
   const Mask = new Array(Lines.length).fill(false);
   let FenceMarker = null;
   let isInComment = false;
+  let isInESM = false;
+  let BraceDepth = 0;
+  const countBraces = (Text) => (Text.match(/\{/g)?.length ?? 0) - (Text.match(/\}/g)?.length ?? 0);
   for (let Index = 0;Index < Lines.length; Index++) {
     const Line = Lines[Index].replace(/^(\s*>)+/, "");
+    if (isInESM) {
+      isInESM = Line.trim() !== "";
+      Mask[Index] = isInESM;
+      continue;
+    }
+    if (BraceDepth > 0) {
+      Mask[Index] = true;
+      BraceDepth += countBraces(Line);
+      continue;
+    }
     if (FenceMarker !== null) {
       Mask[Index] = true;
       const Close = Line.match(/^\s*(`{3,}|~{3,})\s*$/);
@@ -664,6 +757,14 @@ function getVerbatimMask(Lines) {
     if (/^\s*<!--/.test(Line) && !Line.includes("-->")) {
       Mask[Index] = true;
       isInComment = true;
+      continue;
+    }
+    if (isMDX && /^(import|export)\s/.test(Lines[Index]) && (Index === 0 || Lines[Index - 1].trim() === "")) {
+      Mask[Index] = true;
+      isInESM = true;
+    } else if (isMDX && /^\s*\{/.test(Line)) {
+      Mask[Index] = true;
+      BraceDepth = Math.max(0, countBraces(Line));
     }
   }
   return Mask;
@@ -683,9 +784,10 @@ function isBlockEnd(Text) {
 function getIndent(Line) {
   return (Line.match(/^[ \t]*/)?.[0] ?? "").replace(/\t/g, "    ").length;
 }
-function unwrapLines(Lines) {
-  const Mask = getVerbatimMask(Lines);
+function unwrapLines(Lines, isMDX = false) {
+  const Mask = getVerbatimMask(Lines, isMDX);
   const Output = [];
+  const isProse = [];
   let isLastJoinable = false;
   let isInIndentedCode = false;
   let isInTable = false;
@@ -693,6 +795,7 @@ function unwrapLines(Lines) {
     const Line = Lines[Index];
     if (Mask[Index] || Line.trim() === "") {
       Output.push(Line);
+      isProse.push(false);
       isLastJoinable = false;
       isInIndentedCode = isInIndentedCode && !Mask[Index];
       isInTable = false;
@@ -702,12 +805,14 @@ function unwrapLines(Lines) {
       isInTable = true;
     } else if (isInTable) {
       Output.push(Line);
+      isProse.push(false);
       isLastJoinable = false;
       continue;
     }
     const Indent = getIndent(Line);
     if (isInIndentedCode && Indent >= 4) {
       Output.push(Line);
+      isProse.push(false);
       continue;
     }
     isInIndentedCode = false;
@@ -716,6 +821,7 @@ function unwrapLines(Lines) {
     const isInList = _Module_.Patterns.ListItem.test(LastContent) || getIndent(LastContent) >= 2;
     if (isAfterBlank && Indent >= 4 && !isInList) {
       Output.push(Line);
+      isProse.push(false);
       isInIndentedCode = true;
       isLastJoinable = false;
       continue;
@@ -731,17 +837,88 @@ function unwrapLines(Lines) {
       Output[Output.length - 1] = Previous.replace(/\s+$/, "") + " " + Content.trim();
     } else {
       Output.push(Line);
+      isProse.push(true);
     }
     isLastJoinable = true;
+  }
+  return { Lines: Output, isProse };
+}
+function getWrapTokens(Text) {
+  const Groups = [...Text.matchAll(_Module_.Patterns.WrapGroup)].map((Match) => [Match.index, Match.index + Match[0].length]);
+  const Tokens = [];
+  let Current = "";
+  let Group = 0;
+  for (let Index = 0;Index < Text.length; Index++) {
+    while (Group < Groups.length && Groups[Group][1] <= Index) {
+      Group++;
+    }
+    const isInGroup = Group < Groups.length && Groups[Group][0] <= Index;
+    if (!isInGroup && /\s/.test(Text[Index])) {
+      if (Current !== "") {
+        Tokens.push(Current);
+      }
+      Current = "";
+      continue;
+    }
+    Current += Text[Index];
+  }
+  if (Current !== "") {
+    Tokens.push(Current);
+  }
+  return Tokens;
+}
+function getWidth(Text) {
+  return [...Text].length;
+}
+function wrapLines(Lines, isProse, Width, isMDX) {
+  const P = _Module_.Patterns;
+  const Output = [];
+  let isInHTMLBlock = false;
+  for (let Index = 0;Index < Lines.length; Index++) {
+    const Line = Lines[Index];
+    if (Line.trim() === "") {
+      isInHTMLBlock = false;
+      Output.push(Line);
+      continue;
+    }
+    const Quote = Line.match(/^(?:\s*>\s?)+/)?.[0] ?? "";
+    const Body = Line.slice(Quote.length);
+    isInHTMLBlock = isInHTMLBlock || P.HTML.test(Body);
+    const Next = Lines[Index + 1] ?? "";
+    const isKept = !isProse[Index] || isInHTMLBlock || getWidth(Line) <= Width || P.Heading.test(Body) || P.Table.test(Body) || P.ThematicBreak.test(Body) || P.SetextUnderline.test(Body) || P.LinkDefinition.test(Body) || P.Fence.test(Body) || P.HardBreak.test(Line) || isMDX && P.MDXBlock.test(Body) || P.SetextUnderline.test(Next) && !P.ListItem.test(Body);
+    if (isKept) {
+      Output.push(Line);
+      continue;
+    }
+    const Marker = Body.match(/^\s*(?:[-*+]|\d{1,9}[.)])\s+/)?.[0] ?? Body.match(/^\s*/)?.[0] ?? "";
+    const Continuation = Quote + " ".repeat(getWidth(Marker));
+    const Tokens = getWrapTokens(Body.slice(Marker.length));
+    let Current = Quote + Marker + (Tokens[0] ?? "");
+    for (let Position = 1;Position < Tokens.length; Position++) {
+      const Token = Tokens[Position];
+      if (getWidth(Current) + 1 + getWidth(Token) <= Width) {
+        Current += " " + Token;
+        continue;
+      }
+      const Start = Token + (Position + 1 < Tokens.length ? " " + Tokens[Position + 1] : "");
+      const isUnsafe = isBlockStart(Start) || P.HardBreak.test(Current) || isMDX && P.MDXBlock.test(Start);
+      if (isUnsafe) {
+        Current += " " + Token;
+        continue;
+      }
+      Output.push(Current);
+      Current = Continuation + Token;
+    }
+    Output.push(Current);
   }
   return Output;
 }
 function normalizeTitle(Text) {
   return Text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
-function promoteHeadings(Lines, Title) {
+function promoteHeadings(Lines, Title, isMDX) {
   const Unchanged = { Lines, Note: null };
-  const Mask = getVerbatimMask(Lines);
+  const Mask = getVerbatimMask(Lines, isMDX);
   const Headings = [];
   for (let Index = 0;Index < Lines.length; Index++) {
     const Level = Mask[Index] ? 0 : getHeadingLevel(Lines[Index]);
@@ -791,8 +968,8 @@ function promoteHeadings(Lines, Title) {
   }
   return { Lines: Output, Note: null };
 }
-function spaceHeadings(Lines, hasFrontMatter, Spacing) {
-  const Mask = getVerbatimMask(Lines);
+function spaceHeadings(Lines, hasFrontMatter, Spacing, isMDX) {
+  const Mask = getVerbatimMask(Lines, isMDX);
   const Output = [];
   let PreviousContentLine = null;
   for (let Index = 0;Index < Lines.length; Index++) {
@@ -836,7 +1013,7 @@ function formatDates(Lines, Options) {
     return Lines;
   }
   const Format = Options.DateFormat;
-  const Mask = getVerbatimMask(Lines);
+  const Mask = getVerbatimMask(Lines, Options.isMDX);
   const Output = [...Lines];
   let isInIndentedCode = false;
   let LastContent = "";
@@ -860,7 +1037,11 @@ function formatDates(Lines, Options) {
     }
     let Result = "";
     let Position = 0;
-    for (const Match of Line.matchAll(_Module_.Patterns.InlineVerbatim)) {
+    const Verbatim = [...Line.matchAll(_Module_.Patterns.InlineVerbatim), ...Options.isMDX ? Line.matchAll(_Module_.Patterns.MDXExpression) : []].sort((A, B) => A.index - B.index);
+    for (const Match of Verbatim) {
+      if (Match.index < Position) {
+        continue;
+      }
       Result += rewriteProse(Line.slice(Position, Match.index)) + Match[0];
       Position = Match.index + Match[0].length;
     }
@@ -868,8 +1049,8 @@ function formatDates(Lines, Options) {
   }
   return Output;
 }
-function findWideTables(Lines, LineOffset, Limits) {
-  const Mask = getVerbatimMask(Lines);
+function findWideTables(Lines, LineOffset, Limits, isMDX) {
+  const Mask = getVerbatimMask(Lines, isMDX);
   const Findings = [];
   const getCells = (Row) => Row.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((Cell) => Cell.trim());
   for (let Index = 0;Index < Lines.length; Index++) {
@@ -904,8 +1085,8 @@ function findWideTables(Lines, LineOffset, Limits) {
   }
   return Findings;
 }
-function findHeadingStyle(Lines, LineOffset, Rules) {
-  const Mask = getVerbatimMask(Lines);
+function findHeadingStyle(Lines, LineOffset, Rules, isMDX) {
+  const Mask = getVerbatimMask(Lines, isMDX);
   const Findings = [];
   for (let Index = 0;Index < Lines.length; Index++) {
     if (Mask[Index]) {
@@ -945,26 +1126,31 @@ function formatMarkdown(Content, Options = { ...DefaultRules, isLog: false }) {
   const FrontMatter = Match ? Match[0] : "";
   const Title = (FrontMatter.match(/^title:\s*["']?(.*?)["']?\s*$/m)?.[1] ?? "").trim();
   let TreeNote = null;
+  const isMDX = Options.isMDX ?? false;
   let Lines = Content.slice(FrontMatter.length).split(`
 `);
-  if (Options.Wrapping === "never") {
-    Lines = unwrapLines(Lines);
+  if (Options.Wrapping !== "preserve") {
+    Lines = unwrapLines(Lines, isMDX).Lines;
   }
   if (Options.Tree === "bushy" && Title !== "") {
-    const Promoted = promoteHeadings(Lines, Title);
+    const Promoted = promoteHeadings(Lines, Title, isMDX);
     Lines = Promoted.Lines;
     TreeNote = Promoted.Note;
   }
   if (Options.HeadingSpacing !== null) {
-    Lines = spaceHeadings(Lines, FrontMatter !== "", Options.HeadingSpacing);
+    Lines = spaceHeadings(Lines, FrontMatter !== "", Options.HeadingSpacing, isMDX);
   }
   Lines = formatDates(Lines, Options);
+  if (typeof Options.Wrapping === "number") {
+    const Unwrapped = unwrapLines(Lines, isMDX);
+    Lines = wrapLines(Unwrapped.Lines, Unwrapped.isProse, Options.Wrapping, isMDX);
+  }
   while (Lines.length > 0 && Lines[Lines.length - 1].trim() === "") {
     Lines.pop();
   }
   const FrontMatterLineCount = FrontMatter === "" ? 0 : FrontMatter.replace(/\n$/, "").split(`
 `).length;
-  const Findings = [...Options.Tables ? findWideTables(Lines, FrontMatterLineCount, Options.Tables) : [], ...findHeadingStyle(Lines, FrontMatterLineCount, Options)];
+  const Findings = [...Options.Tables ? findWideTables(Lines, FrontMatterLineCount, Options.Tables, isMDX) : [], ...findHeadingStyle(Lines, FrontMatterLineCount, Options, isMDX)];
   if (TreeNote !== null) {
     Findings.unshift({ Line: FrontMatterLineCount + 1, Kind: "tree", Message: TreeNote });
   }
@@ -975,7 +1161,7 @@ function formatMarkdown(Content, Options = { ...DefaultRules, isLog: false }) {
     Findings
   };
 }
-function readFormatConfig(Configuration) {
+function readFormatConfig(ProjectRoot, Configuration) {
   const Rules = { ...DefaultRules };
   const Formatting = Configuration.Raw["formatting"] ?? {};
   const Prose = Formatting["prose"] ?? {};
@@ -986,29 +1172,32 @@ function readFormatConfig(Configuration) {
       return Fallback;
     }
     if (!Choices.includes(Value)) {
-      Problems.push(`formatting.prose.${Key} is \`${Value}\`; expected ${Choices.map((Choice) => `\`${Choice}\``).join(" or ")}, in ${Configuration.Path}`);
+      Problems.push(`${Key} is \`${Value}\`; expected ${Choices.map((Choice) => `\`${Choice}\``).join(" or ")}, in ${Configuration.Path}`);
       return Fallback;
     }
     return Value;
   };
   const isCount = (Value) => typeof Value === "number" && Number.isInteger(Value) && Value >= 0;
+  const Scope = readChoice("formatting.scope", Formatting["scope"], ["repository", "bundle"], "repository");
   if (typeof Prose["wrapping"] === "number") {
-    Problems.push(`formatting.prose.wrapping is ${Prose["wrapping"]}: hard-wrapping at a column is not implemented; set \`never\` or \`preserve\` in ${Configuration.Path}`);
-  } else if (isSet(Prose["wrapping"]) && Prose["wrapping"] !== "never" && Prose["wrapping"] !== "preserve") {
-    Problems.push(`formatting.prose.wrapping is \`${Prose["wrapping"]}\`; expected \`never\`, \`preserve\` or a column width, in ${Configuration.Path}`);
+    if (Number.isInteger(Prose["wrapping"]) && Prose["wrapping"] > 0) {
+      Rules.Wrapping = Prose["wrapping"];
+    } else {
+      Problems.push(`formatting.prose.wrapping is ${Prose["wrapping"]}; a column width is a whole number above 0, in ${Configuration.Path}`);
+    }
   } else {
-    Rules.Wrapping = Prose["wrapping"] ?? Rules.Wrapping;
+    Rules.Wrapping = readChoice("formatting.prose.wrapping", Prose["wrapping"], ["never", "preserve"], "preserve");
   }
   const Headings = Prose["headings"] ?? {};
-  Rules.Tree = readChoice("headings.tree", Headings["tree"], ["bushy", "preserve"], Rules.Tree);
-  Rules.HeadingCase = readChoice("headings.case", Headings["case"], ["sentence", "preserve"], Rules.HeadingCase);
+  Rules.Tree = readChoice("formatting.prose.headings.tree", Headings["tree"], ["bushy", "preserve"], Rules.Tree);
+  Rules.HeadingCase = readChoice("formatting.prose.headings.case", Headings["case"], ["sentence", "preserve"], Rules.HeadingCase);
   Rules.ProperNouns = getList(Headings["proper_nouns"]);
   if (isCount(Headings["spacing"])) {
     Rules.HeadingSpacing = Headings["spacing"];
   } else if (isSet(Headings["spacing"]) && Headings["spacing"] !== "preserve") {
     Problems.push(`formatting.prose.headings.spacing is \`${Headings["spacing"]}\`; expected a number of empty lines or \`preserve\`, in ${Configuration.Path}`);
   }
-  Rules.BoldTitles = readChoice("lists.bold_titles", Prose["lists"]?.["bold_titles"], ["report", "allow"], Rules.BoldTitles);
+  Rules.BoldTitles = readChoice("formatting.prose.lists.bold_titles", Prose["lists"]?.["bold_titles"], ["report", "allow"], Rules.BoldTitles);
   const Tables = Prose["tables"];
   if (isSet(Tables)) {
     if (isCount(Tables["max_columns"]) && isCount(Tables["max_words_per_cell"])) {
@@ -1018,45 +1207,55 @@ function readFormatConfig(Configuration) {
     }
   }
   Rules.DateFormat = typeof Configuration.Raw["naming"]?.["dates"] === "string" ? Configuration.Raw["naming"]["dates"] : null;
+  const Ignore = readIgnoreList(ProjectRoot, Configuration);
+  if (Ignore.Error !== null) {
+    Problems.push(Ignore.Error);
+  }
+  const toGlobs = (Value) => getList(Value).map((Pattern) => new Bun.Glob(Pattern));
   return {
-    Excluded: [...getList(Formatting["exclude"]).map((Pattern) => new Bun.Glob(Pattern)), ...getZoneGlobs(Configuration, "immutable"), ...getZoneGlobs(Configuration, "generated")],
+    Scope,
+    Excluded: [...toGlobs(Formatting["exclude"]), ...getZoneGlobs(Configuration, "immutable"), ...getZoneGlobs(Configuration, "generated"), ...getZoneGlobs(Configuration, "vendored")],
+    WrappingExcluded: toGlobs(Prose["wrapping_exclude"]),
+    DatesExcluded: toGlobs(Configuration.Raw["naming"]?.["dates_exclude"]),
+    IgnorePatterns: Ignore.Patterns,
     Rules,
     Error: Problems.length > 0 ? Problems.join(`
 `) : null
   };
 }
-function listRepositoryMarkdown(ProjectRoot) {
-  const Result = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md", "*.mdx"], { cwd: ProjectRoot });
-  const Files = new Set(Result.stdout.toString().split("\x00").filter(Boolean));
-  return [...Files].sort();
-}
 function formatFiles(ProjectRoot, Configuration, Paths, Options = {}) {
   const c = source_default;
-  const Config = readFormatConfig(Configuration);
-  if (Config.Error !== null) {
+  const Config = readFormatConfig(ProjectRoot, Configuration);
+  if (Config.Error !== null && !Options.Hook) {
     console.error(Config.Error);
     return 2;
   }
-  const Targets = Paths.length > 0 ? Paths.map((Path) => relative2(ProjectRoot, resolve2(Path))) : listRepositoryMarkdown(ProjectRoot);
+  const Listing = listMarkdown(ProjectRoot, Configuration, Config.Scope, Config.IgnorePatterns, Paths);
+  const Targets = [...Listing.Files, ...Listing.Ignored];
   const Changed = [];
-  const Skipped = [];
+  const Skipped = [...Listing.Ignored];
   const Findings = [];
-  for (const File of Targets) {
-    if (!/\.mdx?$/i.test(File) || File.startsWith("..")) {
-      continue;
-    }
+  for (const File of Listing.Files) {
     if (Config.Excluded.some((Glob) => Glob.match(File))) {
       Skipped.push(File);
       continue;
     }
-    const Original = readFileSync2(join2(ProjectRoot, File), "utf-8");
-    const Result = formatMarkdown(Original, { ...Config.Rules, isLog: /(^|\/)log\.md$/.test(File) });
+    const isMDX = /\.mdx$/i.test(File);
+    const Rules = { ...Config.Rules, isLog: /(^|\/)log\.md$/.test(File), isMDX };
+    if (Config.WrappingExcluded.some((Glob) => Glob.match(File)) || isMDX && typeof Rules.Wrapping === "number") {
+      Rules.Wrapping = "preserve";
+    }
+    if (Config.DatesExcluded.some((Glob) => Glob.match(File))) {
+      Rules.DateFormat = null;
+    }
+    const Original = readFileSync3(join3(ProjectRoot, File), "utf-8");
+    const Result = formatMarkdown(Original, Rules);
     const isChangeLog = /(^|\/)(log|CHANGELOG)\.md$/.test(File);
     Findings.push(...Result.Findings.filter((Item) => !(isChangeLog && Item.Kind === "bold-title")).map((Item) => ({ File, ...Item })));
     if (Result.Content !== Original) {
       Changed.push(File);
       if (!Options.Check) {
-        writeFileSync(join2(ProjectRoot, File), Result.Content);
+        writeFileSync2(join3(ProjectRoot, File), Result.Content);
       }
     }
   }
@@ -1080,33 +1279,16 @@ function formatFiles(ProjectRoot, Configuration, Paths, Options = {}) {
     console.log(`  ${c.cyan("by hand")}  ${Item.File}:${Item.Line} \u2014 ${Item.Message}`);
   }
   console.log();
-  console.log(`  ${Targets.length - Skipped.length} file(s) checked, ${Changed.length} ${Options.Check ? "not formatted" : "formatted"}, ${Findings.length} finding(s) to fix by hand, ${Skipped.length} skipped (immutable, generated or excluded)`);
+  console.log(`  ${Targets.length - Skipped.length} file(s) checked, ${Changed.length} ${Options.Check ? "not formatted" : "formatted"}, ${Findings.length} finding(s) to fix by hand, ${Skipped.length} skipped (ignored, excluded or in a zone)`);
   console.log();
   return Options.Check && Changed.length > 0 ? 1 : 0;
 }
 
 // Commands/Verify.ts
-import { readdirSync, readFileSync as readFileSync3 } from "fs";
-import { join as join3 } from "path";
+import { readdirSync, readFileSync as readFileSync4 } from "fs";
+import { dirname as dirname2, join as join4, resolve as resolve3 } from "path";
 function getChalk() {
   return source_default;
-}
-function getMarkdownFilesFromDir(dirPath) {
-  const files = [];
-  try {
-    const entries = readdirSync(dirPath, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = join3(dirPath, entry.name);
-      if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
-        files.push(fullPath);
-      } else if (entry.isDirectory()) {
-        files.push(...getMarkdownFilesFromDir(fullPath));
-      }
-    }
-    return files.sort();
-  } catch (error) {
-    return [];
-  }
 }
 function parseFrontmatter(content) {
   if (!content.startsWith(`---
@@ -1116,47 +1298,49 @@ function parseFrontmatter(content) {
 ---`, 3);
   if (end === -1)
     return null;
-  const fields = {};
-  for (const line of content.slice(4, end).split(`
-`)) {
-    const match = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/);
-    if (match)
-      fields[match[1]] = match[2].trim();
+  try {
+    const parsed = Bun.YAML.parse(content.slice(4, end));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { Fields: null, Problem: "not a mapping" };
+    }
+    return { Fields: parsed, Problem: null };
+  } catch (problem) {
+    return { Fields: null, Problem: problem instanceof Error ? problem.message : String(problem) };
   }
-  return { fields };
 }
-function parseTrustLifecycle(content) {
-  if (!content.startsWith(`---
-`))
+function getText(value) {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+function getVerifiedActors(value) {
+  const entries = Array.isArray(value) ? value : [value];
+  return entries.flatMap((entry) => entry !== null && typeof entry === "object" && typeof entry["by"] === "string" ? [entry["by"]] : []);
+}
+function isPast(value, now) {
+  const text = value instanceof Date ? value.toISOString() : String(value);
+  const instant = Date.parse(text);
+  if (Number.isNaN(instant))
     return null;
-  const end = content.indexOf(`
----`, 3);
-  if (end === -1)
-    return null;
-  const result = { verifiedActors: [], status: null, staleAfter: null };
-  let section = null;
-  for (const line of content.slice(4, end).split(`
-`)) {
-    const top = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/);
-    if (top) {
-      section = top[1];
-      if (section === "status")
-        result.status = top[2].trim() || null;
-      if (section === "stale_after")
-        result.staleAfter = top[2].trim() || null;
-      if (section === "verified") {
-        for (const m of top[2].matchAll(/by:\s*([^,}\]]+)/g))
-          result.verifiedActors.push(m[1].trim());
-      }
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text < now.toISOString().slice(0, 10) : instant < now.getTime();
+}
+function getLinkedPaths(fromDir, body) {
+  const withoutCode = body.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  const targets = [
+    ...[...withoutCode.matchAll(/\]\(((?:[^()]|\([^()]*\))+)\)/g)].map((match) => match[1]),
+    ...[...withoutCode.matchAll(/^\s*\[[^\]]+\]:\s*(\S+)/gm)].map((match) => match[1])
+  ];
+  const linked = new Set;
+  for (const raw of targets) {
+    let target = raw.trim().replace(/^<(.*)>$/, "$1").replace(/\s+["'(].*$/, "");
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#"))
       continue;
-    }
-    if (section === "verified") {
-      const by = line.match(/^\s*(?:-\s*)?by:\s*(.+)$/);
-      if (by)
-        result.verifiedActors.push(by[1].trim());
-    }
+    target = target.split("#")[0];
+    try {
+      target = decodeURIComponent(target);
+    } catch {}
+    if (target !== "")
+      linked.add(resolve3(fromDir, target));
   }
-  return result;
+  return linked;
 }
 function deriveTrustTier(actors) {
   if (actors.length === 0)
@@ -1170,6 +1354,7 @@ function readBundleConfig(configuration) {
   return {
     Path: configuration.Path,
     Immutable: getZoneGlobs(configuration, "immutable"),
+    Vendored: getZoneGlobs(configuration, "vendored"),
     Types: getList(parsed["vocabulary"]?.["types"]),
     BasePrompt: typeof parsed["layout"]?.["base_prompt"] === "string" ? parsed["layout"]["base_prompt"] : null,
     Raw: parsed
@@ -1183,7 +1368,7 @@ function checkBasePromptDrift(projectRoot, config, issues) {
     return;
   let content;
   try {
-    content = readFileSync3(join3(projectRoot, config.BasePrompt), "utf-8");
+    content = readFileSync4(join4(projectRoot, config.BasePrompt), "utf-8");
   } catch {
     issues.push({ file: config.Path, message: `layout.base_prompt points at a file that does not exist: ${config.BasePrompt}`, level: "error", rule: "house", immutable: false });
     return;
@@ -1231,10 +1416,10 @@ function checkRelativeLinks(fromDir, relFile, content, issues, level, immutable)
     if (target === "")
       continue;
     try {
-      readdirSync(join3(fromDir, target), { withFileTypes: true });
+      readdirSync(join4(fromDir, target), { withFileTypes: true });
     } catch {
       try {
-        readFileSync3(join3(fromDir, target));
+        readFileSync4(join4(fromDir, target));
       } catch {
         issues.push({ file: relFile, message: `broken link: ${match[1]}`, level, rule: "house", immutable });
       }
@@ -1243,56 +1428,72 @@ function checkRelativeLinks(fromDir, relFile, content, issues, level, immutable)
 }
 async function verifyBundle(projectRoot, configuration, showTrust = false, strict = false) {
   const c = getChalk();
-  const notesRoot = join3(projectRoot, configuration.Root);
   const issues = [];
   const config = readBundleConfig(configuration);
-  const allMarkdown = getMarkdownFilesFromDir(notesRoot);
+  const now = new Date;
+  const ignoreList = readIgnoreList(projectRoot, configuration);
+  for (const problem of [ignoreList.Error, readFormatConfig(projectRoot, configuration).Error].filter((text) => text !== null).flatMap((text) => text.split(`
+`))) {
+    issues.push({ file: config.Path, message: problem, level: "error", rule: "house", immutable: false });
+  }
+  const allMarkdown = listMarkdown(projectRoot, configuration, "bundle", ignoreList.Patterns).Files.filter((file) => file.toLowerCase().endsWith(".md"));
+  const siblings = Map.groupBy(allMarkdown, (file) => dirname2(file));
   const conceptCount = { value: 0 };
   const tiers = { "human-reviewed": 0, "machine-confirmed": 0, unverified: 0 };
-  const todayStr = new Date().toISOString().slice(0, 10);
-  for (const filepath of allMarkdown) {
-    const relFile = filepath.replace(projectRoot + "/", "");
+  for (const relFile of allMarkdown) {
+    const filepath = join4(projectRoot, relFile);
     const immutable = isImmutablePath(relFile, config.Immutable);
-    const name = filepath.split("/").pop() ?? "";
+    const vendored = isImmutablePath(relFile, config.Vendored);
+    const name = relFile.split("/").pop() ?? "";
     const isReserved = name === "index.md" || name === "log.md";
-    const isBundleRootIndex = filepath === join3(notesRoot, "index.md");
-    const content = readFileSync3(filepath, "utf-8");
+    const isBundleRootIndex = relFile === join4(configuration.Root, "index.md");
+    const content = readFileSync4(filepath, "utf-8");
     const frontmatter = parseFrontmatter(content);
-    const fromDir = filepath.slice(0, filepath.lastIndexOf("/"));
+    const fields = frontmatter?.Fields ?? null;
+    const fromDir = dirname2(filepath);
     if (!isReserved) {
       conceptCount.value++;
       if (!frontmatter) {
         issues.push({ file: relFile, message: "missing or unparseable YAML frontmatter", level: "error", rule: "spec", immutable });
-      } else if (!frontmatter.fields["type"]) {
+      } else if (!fields) {
+        issues.push({ file: relFile, message: `unparseable YAML frontmatter: ${frontmatter.Problem}`, level: "error", rule: "spec", immutable });
+      } else if (!getText(fields["type"])) {
         issues.push({ file: relFile, message: "frontmatter has no non-empty `type` field", level: "error", rule: "spec", immutable });
-      } else if (config.Types.length > 0 && !config.Types.includes(frontmatter.fields["type"])) {
-        issues.push({ file: relFile, message: `type \`${frontmatter.fields["type"]}\` is not in \`vocabulary.types\``, level: "warning", rule: "house", immutable });
+      } else if (config.Types.length > 0 && !config.Types.includes(getText(fields["type"]) ?? "")) {
+        issues.push({ file: relFile, message: `type \`${getText(fields["type"])}\` is not in \`vocabulary.types\``, level: "warning", rule: "house", immutable });
       }
-      if (frontmatter && !frontmatter.fields["description"]) {
-        issues.push({ file: relFile, message: "frontmatter has no `description` (index generation needs it)", level: "warning", rule: "house", immutable });
-      }
-      const trust = parseTrustLifecycle(content);
-      if (trust) {
-        tiers[deriveTrustTier(trust.verifiedActors)]++;
-        if (trust.status && !["draft", "stable", "deprecated"].includes(trust.status)) {
-          issues.push({ file: relFile, message: `status \`${trust.status}\` is not one of draft | stable | deprecated (OKF \xA75.4)`, level: "warning", rule: "house", immutable });
+      if (fields) {
+        if (!getText(fields["description"])) {
+          issues.push({ file: relFile, message: "frontmatter has no `description` (index generation needs it)", level: "warning", rule: "house", immutable });
         }
-        if (trust.staleAfter && trust.staleAfter < todayStr && trust.status !== "deprecated") {
-          issues.push({ file: relFile, message: `content past its stale_after date (${trust.staleAfter}) \u2014 re-verify`, level: "warning", rule: "house", immutable });
+        tiers[deriveTrustTier(getVerifiedActors(fields["verified"]))]++;
+        const status = getText(fields["status"]);
+        if (status && !["draft", "stable", "deprecated"].includes(status)) {
+          issues.push({ file: relFile, message: `status \`${status}\` is not one of draft | stable | deprecated (OKF \xA75.4)`, level: "warning", rule: "house", immutable });
+        }
+        const staleAfter = fields["stale_after"];
+        if (staleAfter !== undefined && staleAfter !== null && status !== "deprecated") {
+          const past = isPast(staleAfter, now);
+          if (past === null) {
+            issues.push({ file: relFile, message: `stale_after \`${String(staleAfter)}\` is not a date`, level: "warning", rule: "house", immutable });
+          } else if (past) {
+            issues.push({ file: relFile, message: `content past its stale_after date (${staleAfter instanceof Date ? staleAfter.toISOString() : String(staleAfter)}) \u2014 re-verify`, level: "warning", rule: "house", immutable });
+          }
         }
       }
     } else if (name === "index.md") {
       if (frontmatter && !isBundleRootIndex) {
         issues.push({ file: relFile, message: "index.md must not contain frontmatter (only the bundle root may declare okf_version)", level: "error", rule: "spec", immutable });
       }
-      checkRelativeLinks(fromDir, relFile, content, issues, "error", immutable);
-      const body = frontmatter ? content.slice(content.indexOf(`
+      if (!vendored) {
+        checkRelativeLinks(fromDir, relFile, content, issues, "error", immutable);
+        const body = frontmatter ? content.slice(content.indexOf(`
 ---`, 3) + 4) : content;
-      for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
-        if (entry.isFile() && entry.name.endsWith(".md") && entry.name !== "index.md" && entry.name !== "log.md") {
-          const encoded = encodeURIComponent(entry.name).replace(/%2F/g, "/");
-          if (!body.includes(entry.name) && !body.includes(encoded)) {
-            issues.push({ file: relFile, message: `directory file not listed in index: ${entry.name}`, level: "warning", rule: "house", immutable });
+        const linked = getLinkedPaths(fromDir, body);
+        for (const sibling of siblings.get(dirname2(relFile)) ?? []) {
+          const siblingName = sibling.split("/").pop() ?? "";
+          if (siblingName !== "index.md" && siblingName !== "log.md" && !linked.has(join4(projectRoot, sibling))) {
+            issues.push({ file: relFile, message: `directory file not listed in index: ${siblingName}`, level: "warning", rule: "house", immutable });
           }
         }
       }
@@ -1302,7 +1503,7 @@ async function verifyBundle(projectRoot, configuration, showTrust = false, stric
       }
       checkLogHeadings(relFile, content, issues, immutable);
     }
-    if (!isReserved) {
+    if (!isReserved && !vendored) {
       checkRelativeLinks(fromDir, relFile, content, issues, "warning", immutable);
     }
   }
@@ -1357,7 +1558,8 @@ Options:
   --help             Print this help
 
 Without --config, xnd uses the one _Configuration_/Configuration.yaml at the repository
-root or one folder below it. Every formatting rule is off unless that file turns it on.`;
+root or one folder below it. Every formatting rule is off unless that file turns it on;
+the one baseline is that a formatted file ends in exactly one newline.`;
 function getGitRoot(Directory) {
   const Result = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { cwd: Directory });
   return Result.exitCode === 0 ? Result.stdout.toString().trim() : null;
@@ -1372,7 +1574,7 @@ async function runHook() {
   if (typeof File !== "string" || !/\.mdx?$/i.test(File) || File.includes("/node_modules/")) {
     return 0;
   }
-  const ProjectRoot = getGitRoot(dirname2(File));
+  const ProjectRoot = getGitRoot(dirname3(File));
   if (ProjectRoot === null) {
     return 0;
   }
