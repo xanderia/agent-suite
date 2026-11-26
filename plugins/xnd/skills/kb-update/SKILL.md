@@ -2,6 +2,7 @@
 name: kb-update
 description: Install or maintain an OKF knowledge-base bundle — fetch the current spec, migrate frontmatter to conform, verify external KBs against upstream, re-chunk, re-tag, regenerate indexes and logs
 user-invocable: true
+argument-hint: "[all|structure|external|spec|core|<kb-name>] [--prune] [focus…]"
 ---
 
 
@@ -90,6 +91,7 @@ The anchor lives in one of the project's agent instruction files, `AGENTS.md` or
    | `zones.vendored` | Optional. Upstream documentation kept in upstream's form: never formatted, front matter linted, links and index coverage not checked (1.1.0) |
    | `verifier` | Shell command to lint the bundle, or `null`. The suite's own is `xnd kb verify` |
    | `title` | Prose title for reports |
+   | `commit.*` | Optional. `/xnd:project-commit`'s defaults (`stage`, `chunks`, `message`, `push`), which that skill asks for on its first run and writes itself (1.2.0). Preserve the group as it is; never ask for it as a missing key |
 
    **`okf_version` is not in this file.** OKF §12 places it in the bundle-root `index.md` frontmatter, which is where a spec-only consumer looks. It is the one spec-defined key, and no key lives in two places — read it from there when you need it.
 
@@ -191,6 +193,8 @@ Each created folder gets an `index.md`.
    > 2. **Version** — which release to document. Establish *both* the version(s) the project actually uses and the newest one upstream publishes, then ask. Never pin silently.
    >
    > **An external KB describes upstream only.** Never write the project's own installed, pinned or deployed version into it. Keeping such a number true costs a KB edit on every upgrade, and nothing prompts that edit. Report a disagreement between the project's version sources to the human instead. The documented version, upstream markers like `[1.4]`, and dated `log.md` entries are fine.
+   >
+   > **Each gotcha is a numbered heading** (`## 1. Title`, one level below its section) followed by its explanation as paragraphs, never a list item with a bold title (`1. **Title.** …`). Headings give every gotcha an anchor, keep long explanations readable, and pass the `bold_titles` rule. Bold stays for short `- **Key**: value` labels.
 
 3. **The anchor** in `{Instructions_File}` — a short section, nothing more:
 
@@ -335,7 +339,7 @@ For **every** external KB the project has — enumerate `{Metadata_Dir}/_Externa
 - **Merge** fragments that no longer justify separate files.
 - **Archive** superseded concepts by the ordered procedure in [Archiving a document](#archiving-a-document) — the stamping happens *before* the move, never after.
 - **Relocate** concepts in the wrong directory (`git mv`, then fix inbound links repo-wide). **If a rename would break a reference in a file you must not edit, do not perform the rename — propose it.**
-- Keep the external house style: task-oriented headings, tables for gotchas and matrices, fenced examples, no marketing prose.
+- Keep the external house style: task-oriented headings; each gotcha a numbered heading (`## 1. Title`) followed by its explanation, never `1. **Title.** …`; tables for matrices and quick lookup; `- **Key**: value` only for short labels; fenced examples; no marketing prose.
 - Numeric chapter prefixes encode reading order. Gaps after re-chunking are fine — **never renumber existing chapters for tidiness**; links point at them.
 
 ### Phase 5 — Re-tag & re-describe

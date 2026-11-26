@@ -18,7 +18,7 @@ Code/AgentSuite/            ──subtree──▶   xanderia/agent-suite
     .claude-plugin/plugin.json
     bin/xnd                                  ← CLI/ built into one file, committed
     hooks/hooks.json                         ← PostToolUse: `xnd kb format --hook`
-    skills/{kb-version, kb-check-setup, kb-update, project-review, plugin-uninstall}/SKILL.md
+    skills/{kb-version, kb-check-setup, kb-update, project-review, project-commit, plugin-uninstall}/SKILL.md
     Update Migration.md                      ← ships with the plugin; kb-update walks it
   README.md · MAINTAINING.md · CHANGELOG.md
 ```

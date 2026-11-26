@@ -19,6 +19,7 @@ Point it at a codebase, a vocabulary trainer, a research archive or a book manus
 | | |
 | **`/xnd:project-*`** — your whole project | |
 | `/xnd:project-review` | Reads your whole project — documentation *and* substance — cross-references the two, and writes a dated report: what's strong, what drifted, what to do next |
+| `/xnd:project-commit` | Summarizes what changed, proposes one commit per logical change, and commits only after you confirm. Pushes only to the branch's own upstream, and only if you say so. Asks for your defaults once and keeps them in your configuration |
 | | |
 | **`/xnd:plugin-*`** — this plugin itself | |
 | `/xnd:plugin-uninstall` | Cleanly removes everything it added. Dry run first, confirmation before anything is touched, and your writing always stays put |
@@ -84,10 +85,25 @@ Your naming convention holds everywhere, including the generated rules file: `Kn
 
 ## A few promises
 
-- **Nothing is deleted.** Removals are proposed, never performed.
-- **Nothing is committed.** Every change lands in your working tree for you to read first.
-- **Archives stay archived.** Historical documents are never rewritten — and never nagged about either. A broken link in a five-year-old document you've promised never to touch is history, not a defect, so it's counted rather than shouted. (`--strict` shows you everything, always.)
-- **Trust is earned, not stamped.** The skills mark what a machine verified against upstream, and leave the human sign-off to you — because a blanket "verified" tells you nothing.
+### Nothing is deleted
+
+Removals are proposed, never performed.
+
+### Nothing is committed behind your back
+
+Every change the other skills make lands in your working tree for you to read first. `/xnd:project-commit` is the one skill that commits, only when you run it, and only after you have confirmed its plan.
+
+### Nothing is force-pushed, and nothing goes to a remote you didn't choose
+
+`/xnd:project-commit` pushes with a plain `git push` to the branch's own upstream, or not at all.
+
+### Archives stay archived
+
+Historical documents are never rewritten — and never nagged about either. A broken link in a five-year-old document you've promised never to touch is history, not a defect, so it's counted rather than shouted. (`--strict` shows you everything, always.)
+
+### Trust is earned, not stamped
+
+The skills mark what a machine verified against upstream, and leave the human sign-off to you — because a blanket "verified" tells you nothing.
 
 
 

@@ -4,6 +4,37 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.2.0 — 2026.11.26
+
+**`/xnd:project-commit`: commits in reviewed chunks.**
+
+### New skill `/xnd:project-commit`
+
+It reads the working tree's changes, summarizes them, and proposes one commit per logical change: a rename's two paths together, generated files with their source, tests and docs with what they cover. Nothing is staged, committed or pushed until the human confirms the plan, and `dry-run` stops at the plan. Only a human can start it (`disable-model-invocation`), so a session never commits on its own initiative.
+
+### Defaults in `Configuration.yaml`, asked once
+
+A new optional group `commit` holds `stage` (`ask`, `all`, `staged`), `chunks` (`topic`, `single`), `message` (`history`, `conventional`) and `push` (`ask`, `always`, `never`). The first run asks all four and writes the group. `setup` asks again, and `key=value` overrides a value for one run. Without a `Configuration.yaml` the skill asks every run and creates nothing.
+
+### Safe by construction
+
+Each chunk commits with `git commit -- <paths>`, so the rest of the index, including partial staging done by hand, is never reset. The skill never amends, resets, stashes, skips hooks or force-pushes. It pushes only with a plain `git push` to the branch's configured upstream: with no upstream it pushes nothing and leaves the choice of remote to the human. Likely secrets are held back from every chunk until the human names the file; the scan reads only added lines, and a bare key prefix in documentation does not count.
+
+Revised after its first dry run on XANDERIA (448 changes from about eight sessions): `dry-run` also leaves `Configuration.yaml` alone, the injected status is an overview (counts by status code and top folder) with paths read from `git status -z`, change logs are read first, commit hooks are read before planning (one that checks the working tree proves less about each commit; one that may outlast the command timeout runs in the background), a plan says which commits depend on which, and the confirmation offers *Stop here (dry run)*.
+
+### Every skill that takes arguments shows them
+
+`argument-hint` in the front matter of `project-commit`, `kb-update` and `project-review`, so typing the skill's name shows the arguments it reads. `kb-version`, `kb-check-setup` and `plugin-uninstall` read none and show none.
+
+### `kb-update`
+
+- It documents `commit.*` as optional, never asked for, and preserved as written.
+- Gotchas are numbered headings. The house-style rule said "tables for gotchas", which no KB followed; KBs wrote `1. **Title.** …` lists instead, which `bold_titles: report` flags on every edit. Now each gotcha is a heading (`## 1. Title`) followed by its explanation, in the house style (Phase 4) and in the base prompt's *Adding a knowledge base* rule that new installs get. Existing KBs keep working; converting them is optional.
+
+Migration: none. The `commit` group is written by the skill's own first run.
+
+
+
 ## 1.1.0 — 2026.11.17
 
 **`xnd` on a bundle rooted at `/`, and column wrapping.** Found by running 1.0.0 on such a bundle.
