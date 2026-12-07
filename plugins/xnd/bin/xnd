@@ -555,7 +555,7 @@ import { parseArgs } from "util";
 var plugin_default = {
   name: "xnd",
   description: "\uD83E\uDD81 XANDERIA Knowledge Base \u2014 portable OKF bundle maintenance, deep codebase review, chunked commits, and plugin lifecycle skills.",
-  version: "1.2.0",
+  version: "1.3.0",
   author: {
     name: "Alex Grafe",
     url: "https://xanderia.one"

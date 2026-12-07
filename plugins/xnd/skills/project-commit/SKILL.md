@@ -1,9 +1,9 @@
 ---
 name: project-commit
-description: Commit the working tree in reviewed chunks — summarizes what changed, proposes one commit per logical change, stages and commits only after you confirm, and pushes only to the branch's own upstream. Asks for your defaults on the first run and keeps them in Configuration.yaml.
+description: Commit the working tree in reviewed chunks — summarizes what changed, proposes one commit per logical change, stages and commits only after you confirm the plan (or, once you turn the question off, right after showing it), and pushes only to the branch's own upstream. Asks for your defaults on the first run and keeps them in Configuration.yaml.
 user-invocable: true
 disable-model-invocation: true
-argument-hint: "[setup] [dry-run] [stage=ask|all|staged] [chunks=topic|single] [message=history|conventional] [push=ask|always|never] [focus…]"
+argument-hint: "[setup] [dry-run] [stage=ask|all|staged] [chunks=topic|single] [message=history|conventional] [confirm=ask|never] [push=ask|always|never] [focus…]"
 allowed-tools: Bash(sh ${CLAUDE_SKILL_DIR}/context.sh)
 ---
 
@@ -11,7 +11,7 @@ allowed-tools: Bash(sh ${CLAUDE_SKILL_DIR}/context.sh)
 
 # 🦁 Project Commit
 
-Turns a dirty working tree into a short series of commits, each holding one logical change. You read the changes, propose the commits, and **write nothing to git before the human confirms the plan**. The human decides what gets staged, how the work is split and whether it is pushed. Their standing answers live in the project's configuration, so the questions are asked only once.
+Turns a dirty working tree into a short series of commits, each holding one logical change. You read the changes, propose the commits, and **write nothing to git before the human has seen the plan and said yes to it**, in this run or once and for all with `confirm: never`. The human decides what gets staged, how the work is split, whether to be asked and whether it is pushed. Their standing answers live in the project's configuration, so the questions are asked only once.
 
 The repository as it was when this skill loaded, read by a script that ships with the skill:
 
@@ -21,9 +21,9 @@ The repository as it was when this skill loaded, read by a script that ships wit
 
 ## Hard rules
 
-### 1. Nothing is written to git before the plan is confirmed
+### 1. Nothing is written to git before the plan is shown and confirmed
 
-Reading is free. Staging, committing and pushing come only after [Step 5](#step-5--confirm-the-plan). `dry-run` stops at the plan.
+Reading is free. Staging, committing and pushing come only after [Step 5](#step-5--confirm-the-plan) has shown the whole plan and the human has said yes to it. Under `confirm: never` the yes is standing: the plan is still shown in full, and the run goes on without waiting, except in the cases Step 5 lists. `dry-run` stops at the plan whatever `confirm` says.
 
 ### 2. Never rewrite or discard
 
@@ -69,21 +69,26 @@ commit:                                     # /xnd:project-commit — your defau
     stage:      ask                         # ask: every run | all: every change, untracked files included | staged: only what is already staged
     chunks:     topic                       # topic: one commit per logical change | single: one commit for everything
     message:    history                     # history: the style of this repository's recent commits | conventional: Conventional Commits
+    confirm:    ask                         # ask: wait for a yes on the plan | never: show the plan, then commit without asking
     push:       ask                         # ask: after committing | always: to the branch's upstream | never
 ```
 
 **Every key is optional.** A missing key takes the value shown above. An unknown value is a configuration error: name the key and the allowed values, and ask for this run.
 
+`confirm` and `push` are independent. `confirm: never` with `push: always` runs unattended all the way to the upstream: the plan is shown, but nothing waits for anyone to read it before the commits are pushed.
+
 ### First run: no `commit` group
 
-Ask all four questions in **one** AskUser call. Put the recommended option first and mark it `(recommended)`:
+Ask all four questions in **one** AskUser call, which is the tool's limit. Put the recommended option first and mark it `(recommended)`:
 
 1. **Staging**: *Ask each time* (recommended), *Everything, untracked files included*, *Only what I staged*.
 2. **Chunks**: *One commit per logical change* (recommended), *One commit for everything*.
 3. **Message style**: *Match this repository's recent commits* (recommended), *Conventional Commits*.
 4. **Push**: *Ask after committing* (recommended), *Always, to the branch's upstream*, *Never*.
 
-Write the answers as the `commit` group at the end of `Configuration.yaml`, with the comments shown above, and change nothing else in the file. **With `dry-run` in the arguments, write nothing**: use the answers for this run, and offer to save them in the report. Otherwise the edit is now one of the working tree's changes. Let the plan put it where it belongs: with this run's other configuration changes, or as its own commit.
+`confirm` is not asked on the first run. It is written as `ask`, and [Step 5](#step-5--confirm-the-plan) offers to turn it off at the moment its question would be asked.
+
+Write the answers as the `commit` group at the end of `Configuration.yaml`, with `confirm: ask` and the comments shown above, and change nothing else in the file. **With `dry-run` in the arguments, write nothing**: use the answers for this run, and offer to save them in the report. Otherwise the edit is now one of the working tree's changes. Let the plan put it where it belongs: with this run's other configuration changes, or as its own commit.
 
 **No `Configuration.yaml` at all** → ask the same questions, use the answers for this run only, and say in one line that `/xnd:kb-update` creates the file that would remember them. Do not create it yourself, because it belongs to the knowledge base's setup.
 
@@ -91,8 +96,8 @@ Write the answers as the `commit` group at the end of `Configuration.yaml`, with
 
 Read `$ARGUMENTS` as words:
 
-- **`setup`** → ask the four questions again, with the current values marked, and rewrite the group. Then continue with the run.
-- **`key=value`** (`stage=all`, `push=never`, …) → overrides that value for this run only. Never write it back.
+- **`setup`** → ask the four questions again in one AskUser call, with the current values marked, then **Confirmation** in a second call: *Ask before committing* (recommended), *Show the plan, then commit without asking*. Rewrite the group. Then continue with the run.
+- **`key=value`** (`stage=all`, `confirm=ask`, `push=never`, …) → overrides that value for this run only. Never write it back.
 - **`dry-run`** → run every step up to and including the plan, then stop. Nothing is staged, committed or pushed, and nothing is written, `Configuration.yaml` included.
 - **Anything else is the focus**: paths, folders or a topic ("the Kotlin changes", `Code/Client/Web`). Plan only the changes that match it, and list the rest under *Not in this run*.
 
@@ -153,7 +158,19 @@ Show the plan as a numbered list. Each commit gets its message (subject and body
 - **Look at these**: what Step 3 flagged.
 - **Then**: what [Step 7](#step-7--push) will do about pushing: *push to `origin/main`*, *ask*, *no push (setting `never`)* or *no push: no upstream*.
 
-Ask with one AskUser call. Offer *Commit as planned* (recommended), *One commit for everything* and *Stop here (dry run)*, which commits nothing. The human can also answer in their own words to move a file, merge or split commits, reword a message, or release a held-back file. Apply the change, show the revised plan, and ask again. **`dry-run` ends here**, with the [report](#step-8--report).
+**`dry-run` ends here**, with the [report](#step-8--report), whatever `confirm` says.
+
+**`confirm: ask`**: ask with one AskUser call. Offer *Commit as planned* (recommended), *Commit, and don't ask again*, *One commit for everything* and *Stop here (dry run)*, which commits nothing. The human can also answer in their own words to move a file, merge or split commits, reword a message, or release a held-back file. Apply the change, show the revised plan, and ask again.
+
+*Commit, and don't ask again* commits as planned and sets `confirm: never` in the `commit` group of `Configuration.yaml`: add the line with its comment from [Step 2](#where-they-live), or change its value, and nothing else. A `confirm=ask` given for this run does not stop the write: the answer is newer than the argument. Each commit takes its paths' working-tree content, so if a planned commit already holds `Configuration.yaml`, it carries the new line too; otherwise the change stays uncommitted, and the report says so. With no `Configuration.yaml`, commit as planned, write nothing, and say in one line that `/xnd:kb-update` creates the file that would remember it.
+
+**`confirm: never`**: show the plan in full as above, then go straight to [Step 6](#step-6--commit). Ask as under `ask`, without *Commit, and don't ask again*, and say in one line why the setting did not apply, when the plan has any of these:
+
+- a file held back as a likely secret,
+- a file with conflict markers,
+- a file over 5 MB.
+
+Each one is either irreversible once pushed (a leaked key needs rotating, a large file stays in every clone) or almost always a mistake. Held-back files stay out of the commits either way. Nothing else stops a `never` run, so it stays predictable: the other *Look at these* flags and commits that depend on each other are in the plan for the human to read.
 
 
 
@@ -212,6 +229,7 @@ End with:
 - every commit made: short hash, subject, file count;
 - the push: where it went and the remote's reply, or why nothing was pushed;
 - what is still uncommitted, staged or not, including everything held back, and why;
-- settings written to `Configuration.yaml` in this run, if any. After a dry run that asked the first-run questions without writing them, offer to save them.
+- whether the plan was confirmed, or committed without asking under `confirm: never`;
+- settings written to `Configuration.yaml` in this run, if any, `confirm: never` from Step 5 included, and whether that edit is committed or still in the working tree. After a dry run that asked the first-run questions without writing them, offer to save them.
 
 $ARGUMENTS

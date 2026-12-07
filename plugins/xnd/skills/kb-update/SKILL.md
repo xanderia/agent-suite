@@ -91,7 +91,7 @@ The anchor lives in one of the project's agent instruction files, `AGENTS.md` or
    | `zones.vendored` | Optional. Upstream documentation kept in upstream's form: never formatted, front matter linted, links and index coverage not checked (1.1.0) |
    | `verifier` | Shell command to lint the bundle, or `null`. The suite's own is `xnd kb verify` |
    | `title` | Prose title for reports |
-   | `commit.*` | Optional. `/xnd:project-commit`'s defaults (`stage`, `chunks`, `message`, `push`), which that skill asks for on its first run and writes itself (1.2.0). Preserve the group as it is; never ask for it as a missing key |
+   | `commit.*` | Optional. `/xnd:project-commit`'s defaults (`stage`, `chunks`, `message`, `confirm`, `push`), which that skill asks for on its first run and writes itself (1.2.0; `confirm` 1.3.0, written by its first run as `ask` and switched to `never` from its confirmation question). Preserve the group as it is; never ask for it as a missing key |
 
    **`okf_version` is not in this file.** OKF §12 places it in the bundle-root `index.md` frontmatter, which is where a spec-only consumer looks. It is the one spec-defined key, and no key lives in two places — read it from there when you need it.
 

@@ -19,7 +19,7 @@ Point it at a codebase, a vocabulary trainer, a research archive or a book manus
 | | |
 | **`/xnd:project-*`** — your whole project | |
 | `/xnd:project-review` | Reads your whole project — documentation *and* substance — cross-references the two, and writes a dated report: what's strong, what drifted, what to do next |
-| `/xnd:project-commit` | Summarizes what changed, proposes one commit per logical change, and commits only after you confirm. Pushes only to the branch's own upstream, and only if you say so. Asks for your defaults once and keeps them in your configuration |
+| `/xnd:project-commit` | Summarizes what changed, proposes one commit per logical change, and commits only after you confirm, or, once you have turned the question off, right after showing you the plan. Pushes only to the branch's own upstream, and only if you say so. Asks for your defaults once and keeps them in your configuration |
 | | |
 | **`/xnd:plugin-*`** — this plugin itself | |
 | `/xnd:plugin-uninstall` | Cleanly removes everything it added. Dry run first, confirmation before anything is touched, and your writing always stays put |
@@ -91,7 +91,7 @@ Removals are proposed, never performed.
 
 ### Nothing is committed behind your back
 
-Every change the other skills make lands in your working tree for you to read first. `/xnd:project-commit` is the one skill that commits, only when you run it, and only after you have confirmed its plan.
+Every change the other skills make lands in your working tree for you to read first. `/xnd:project-commit` is the one skill that commits, only when you run it, and only after you have confirmed its plan, in that run or once and for all.
 
 ### Nothing is force-pushed, and nothing goes to a remote you didn't choose
 

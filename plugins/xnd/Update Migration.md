@@ -31,6 +31,7 @@ It is written for your agent as much as for you. It ships inside the plugin, so 
 
 | ID | | What | Fix by |
 | :--- | :--- | :--- | :--- |
+| [1.3.0-A](#130-a--a-commit-confirmation-that-could-not-be-turned-off) | 🟢 | A commit confirmation that could not be turned off | you |
 | [1.1.0-A](#110-a--front-matter-that-is-not-valid-yaml) | 🟠 | Front matter that is not valid YAML | `kb-update`, from this file |
 | [1.1.0-B](#110-b--workarounds-for-a-bundle-rooted-at-) | 🟢 | Workarounds for a bundle rooted at `/` | you |
 | [1.1.0-C](#110-c--new-optional-formatting-and-zone-keys) | 🟢 | New optional formatting and zone keys | `kb-update`, from this file |
@@ -67,6 +68,24 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 
 
 ---
+
+
+
+## 1.3.0
+
+### 1.3.0-A · A commit confirmation that could not be turned off
+
+🟢 1.3.0 adds `commit.confirm` to `/xnd:project-commit`: `ask` (the default, and 1.2.0's behaviour) waits for a yes on the plan; `never` shows the plan and commits without asking, except when it holds a likely secret, conflict markers or a file over 5 MB. In 1.2.0 nothing could turn the question off, so a project that wanted that had to tell its agent in a memory note or an instruction-file line.
+
+- **Detect.** The `commit` group of `Configuration.yaml` has a `confirm` value other than `ask` or `never`; or a memory note or instruction-file line tells sessions to skip `/xnd:project-commit`'s confirmation, or names `commit.confirm`. A `commit` group without `confirm`, or no group at all, needs nothing: the default reproduces 1.2.0.
+- **Fix.** You: set `confirm: ask` or `confirm: never`. With 1.3.0 installed and `confirm: never` in the group, delete the stopgap note or line, because the skill now reads the key itself. Keep it until then: 1.2.0 ignores the key.
+- **Verify.** `/xnd:project-commit dry-run` shows its plan without a configuration error.
+
+
+
+## 1.2.0
+
+Nothing to migrate. The `commit` group is written by `/xnd:project-commit`'s own first run.
 
 
 

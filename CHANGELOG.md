@@ -4,6 +4,24 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.3.0 — 2026.12.06
+
+**`/xnd:project-commit`: the confirmation can be turned off.**
+
+### New key `commit.confirm`
+
+`ask` (the default) waits for a yes on the plan, as 1.2.0 did. `never` still shows the whole plan, then commits without waiting. It was asked for on 2026.12.06, when a human answered the confirmation with "commit as planned, remember it, and do not ask again", and 1.2.0 had nowhere to keep that answer.
+
+- **Not a first-run question.** The first run already asks four, the AskUser limit, and the moment people find they want it is the confirmation itself. That question gains a fourth option, *Commit, and don't ask again*, which commits and writes `confirm: never`. The first run writes `confirm: ask` into the group so the key is visible; `setup` asks it in a second call.
+- **`never` still stops** when the plan holds a file held back as a likely secret, a file with conflict markers, or a file over 5 MB: each is irreversible once pushed or almost always a mistake. Nothing else stops it. Commits that depend on each other do not: under a multi-session tree that would be nearly every run, and the plan already says so.
+- **Independent of `push`.** `confirm: never` with `push: always` runs unattended to the upstream, which the skill now says where the keys are described.
+- `confirm=ask` overrides it for one run, like every key; `dry-run` stops at the plan whatever it says. An unknown value is a configuration error naming `ask` and `never`.
+- `kb-update` lists `confirm` among the `commit.*` keys.
+
+Migration: `Update Migration.md` entry `1.3.0-A`, mainly to retire a stopgap memory note or instruction line. Also added the missing `1.2.0` section there (nothing to migrate).
+
+
+
 ## 1.2.0 — 2026.11.26
 
 **`/xnd:project-commit`: commits in reviewed chunks.**
