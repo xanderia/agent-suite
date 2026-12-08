@@ -4,6 +4,21 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.3.1 — 2026.12.08
+
+**The CLI on Windows: paths stay `/`-separated.**
+
+First run on Windows (Bun 1.4.4, Git Bash). `path.join`, `path.relative` and `Bun.Glob` return `\` there, while the bundle's own paths (from `git ls-files`) use `/`:
+
+- `xnd kb verify` reported the bundle root's `index.md` as an index that must not carry frontmatter, an error in every bundle. It now compares with a `/`-joined root.
+- Zone patterns relative to the bundle root (`generated: Database/Tables.md`) became `Notes\Database/Tables.md`, which a glob reads as an escape and never matches. Joined with `/` now.
+- The configuration's path, and paths named on the command line or by the `PostToolUse` hook, came back with `\`, so reports named `Notes\Guide.md`. Worse, the hook no longer recognised `Notes\log.md` as `log.md` and rewrote every ISO date heading in it to the dotted form, which `kb verify` then reports as 159 errors in the home bundle. Normalised to `/`.
+- `Tests/Build.test.ts` checks the binary's exec bit through git's recorded mode on Windows, which has none in the file system.
+
+Nothing changes on macOS or Linux, and no project needs a migration.
+
+
+
 ## 1.3.0 — 2026.12.06
 
 **`/xnd:project-commit`: the confirmation can be turned off.**

@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'fs'
-import { dirname, join, relative, resolve } from 'path'
+import { dirname, join, posix, relative, resolve } from 'path'
 
 
 export type Configuration =
@@ -28,12 +28,13 @@ export function findConfiguration(ProjectRoot: string, Explicit?: string): Confi
 
     if (Explicit !== undefined)
     {
-        Path = relative(ProjectRoot, resolve(Explicit))
+        Path = relative(ProjectRoot, resolve(Explicit)).replaceAll('\\', '/')                   // Windows: reported paths stay `/`-separated
     }
     else
     {
         const Found = [ '_Configuration_/Configuration.yaml', '*/_Configuration_/Configuration.yaml' ]
             .flatMap((Pattern) => [ ...new Bun.Glob(Pattern).scanSync({ cwd: ProjectRoot, onlyFiles: true }) ])
+            .map((Found) => Found.replaceAll('\\', '/'))                                            // Windows: the glob returns `\`
             .sort()
         if (Found.length === 0)
         {
@@ -68,7 +69,7 @@ export function findConfiguration(ProjectRoot: string, Explicit?: string): Confi
  */
 export function normalizeFolder(Folder: string): string
 {
-    const Trimmed = Folder.trim().replace(/^\.?\/+/, '').replace(/\/+$/, '')
+    const Trimmed = Folder.trim().replaceAll('\\', '/').replace(/^\.?\/+/, '').replace(/\/+$/, '')     // Windows: a folder derived from a path arrives with `\`
     return Trimmed === '.' ? '' : Trimmed
 }
 
@@ -102,5 +103,5 @@ export function getList(Value: unknown): string[]
  */
 export function getZoneGlobs(Configuration: Configuration, Zone: 'immutable' | 'generated' | 'vendored'): Bun.Glob[]
 {
-    return getList(Configuration.Raw['zones']?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith('**/') ? Pattern : join(Configuration.Root, Pattern)))
+    return getList(Configuration.Raw['zones']?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith('**/') ? Pattern : posix.join(Configuration.Root, Pattern)))   // posix: a glob reads `\` as an escape
 }

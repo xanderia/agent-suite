@@ -141,7 +141,7 @@ function getIgnored(ProjectRoot: string, Files: string[], Patterns: string[] | n
 export function listMarkdown(ProjectRoot: string, Configuration: Configuration, Scope: Scope, Patterns: string[] | null, Paths: string[] = []): Listing
 {
     const Candidates = Paths.length > 0
-        ? Paths.map((Path) => relative(ProjectRoot, resolve(Path)))
+        ? Paths.map((Path) => relative(ProjectRoot, resolve(Path)).replaceAll('\\', '/'))      // Windows: git's paths, and every report, use `/`
         : Bun.spawnSync([ 'git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.md', '*.mdx' ], { cwd: ProjectRoot })
             .stdout.toString().split('\0').filter((File) => File !== '' && existsSync(join(ProjectRoot, File)))     // a tracked file deleted in the working tree is gone
 

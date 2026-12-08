@@ -5,7 +5,7 @@
 
 import chalk from 'chalk'
 import { readdirSync, readFileSync } from 'fs'
-import { dirname, join, resolve } from 'path'
+import { dirname, join, posix, resolve } from 'path'
 
 import { type Configuration, getList, getZoneGlobs } from '../Config.ts'
 import { listMarkdown, readIgnoreList } from '../Files.ts'
@@ -352,7 +352,7 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
         const vendored = isImmutablePath(relFile, config.Vendored)
         const name = relFile.split('/').pop() ?? ''
         const isReserved = name === 'index.md' || name === 'log.md'
-        const isBundleRootIndex = relFile === join(configuration.Root, 'index.md')
+        const isBundleRootIndex = relFile === posix.join(configuration.Root, 'index.md')    // posix: relFile is `/`-separated on Windows too
         const content = readFileSync(filepath, 'utf-8')
         const frontmatter = parseFrontmatter(content)
         const fields = frontmatter?.Fields ?? null

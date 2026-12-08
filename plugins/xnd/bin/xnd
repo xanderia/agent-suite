@@ -555,7 +555,7 @@ import { parseArgs } from "util";
 var plugin_default = {
   name: "xnd",
   description: "\uD83E\uDD81 XANDERIA Knowledge Base \u2014 portable OKF bundle maintenance, deep codebase review, chunked commits, and plugin lifecycle skills.",
-  version: "1.3.0",
+  version: "1.3.1",
   author: {
     name: "Alex Grafe",
     url: "https://xanderia.one"
@@ -571,13 +571,13 @@ import { join as join3 } from "path";
 
 // Config.ts
 import { readFileSync } from "fs";
-import { dirname, join, relative, resolve } from "path";
+import { dirname, join, posix, relative, resolve } from "path";
 function findConfiguration(ProjectRoot, Explicit) {
   let Path;
   if (Explicit !== undefined) {
-    Path = relative(ProjectRoot, resolve(Explicit));
+    Path = relative(ProjectRoot, resolve(Explicit)).replaceAll("\\", "/");
   } else {
-    const Found = ["_Configuration_/Configuration.yaml", "*/_Configuration_/Configuration.yaml"].flatMap((Pattern) => [...new Bun.Glob(Pattern).scanSync({ cwd: ProjectRoot, onlyFiles: true })]).sort();
+    const Found = ["_Configuration_/Configuration.yaml", "*/_Configuration_/Configuration.yaml"].flatMap((Pattern) => [...new Bun.Glob(Pattern).scanSync({ cwd: ProjectRoot, onlyFiles: true })]).map((Found) => Found.replaceAll("\\", "/")).sort();
     if (Found.length === 0) {
       return { Configuration: null, Error: null };
     }
@@ -596,7 +596,7 @@ function findConfiguration(ProjectRoot, Explicit) {
   return { Configuration: { Path, Root, Raw }, Error: null };
 }
 function normalizeFolder(Folder) {
-  const Trimmed = Folder.trim().replace(/^\.?\/+/, "").replace(/\/+$/, "");
+  const Trimmed = Folder.trim().replaceAll("\\", "/").replace(/^\.?\/+/, "").replace(/\/+$/, "");
   return Trimmed === "." ? "" : Trimmed;
 }
 function getMetadataDir(Configuration) {
@@ -607,7 +607,7 @@ function getList(Value) {
   return Array.isArray(Value) ? Value.filter((Entry) => typeof Entry === "string") : [];
 }
 function getZoneGlobs(Configuration, Zone) {
-  return getList(Configuration.Raw["zones"]?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith("**/") ? Pattern : join(Configuration.Root, Pattern)));
+  return getList(Configuration.Raw["zones"]?.[Zone]).map((Pattern) => new Bun.Glob(Pattern.startsWith("**/") ? Pattern : posix.join(Configuration.Root, Pattern)));
 }
 
 // Files.ts
@@ -666,7 +666,7 @@ function getIgnored(ProjectRoot, Files, Patterns) {
   }
 }
 function listMarkdown(ProjectRoot, Configuration, Scope, Patterns, Paths = []) {
-  const Candidates = Paths.length > 0 ? Paths.map((Path) => relative2(ProjectRoot, resolve2(Path))) : Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md", "*.mdx"], { cwd: ProjectRoot }).stdout.toString().split("\x00").filter((File) => File !== "" && existsSync(join2(ProjectRoot, File)));
+  const Candidates = Paths.length > 0 ? Paths.map((Path) => relative2(ProjectRoot, resolve2(Path)).replaceAll("\\", "/")) : Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md", "*.mdx"], { cwd: ProjectRoot }).stdout.toString().split("\x00").filter((File) => File !== "" && existsSync(join2(ProjectRoot, File)));
   const Markdown = [...new Set(Candidates)].filter((File) => /\.mdx?$/i.test(File) && !File.startsWith("..")).sort();
   const OutOfScope = Scope === "bundle" ? Markdown.filter((File) => !isInBundle(File, Configuration.Root) || isUnderFloor(File)) : [];
   const Ignored = getIgnored(ProjectRoot, Markdown, Patterns);
@@ -1286,7 +1286,7 @@ function formatFiles(ProjectRoot, Configuration, Paths, Options = {}) {
 
 // Commands/Verify.ts
 import { readdirSync, readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname2, join as join4, resolve as resolve3 } from "path";
+import { dirname as dirname2, join as join4, posix as posix2, resolve as resolve3 } from "path";
 function getChalk() {
   return source_default;
 }
@@ -1446,7 +1446,7 @@ async function verifyBundle(projectRoot, configuration, showTrust = false, stric
     const vendored = isImmutablePath(relFile, config.Vendored);
     const name = relFile.split("/").pop() ?? "";
     const isReserved = name === "index.md" || name === "log.md";
-    const isBundleRootIndex = relFile === join4(configuration.Root, "index.md");
+    const isBundleRootIndex = relFile === posix2.join(configuration.Root, "index.md");
     const content = readFileSync4(filepath, "utf-8");
     const frontmatter = parseFrontmatter(content);
     const fields = frontmatter?.Fields ?? null;
