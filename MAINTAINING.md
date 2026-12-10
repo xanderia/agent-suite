@@ -119,12 +119,12 @@ GitHub receives the split commit, and a working tree can pass where that commit 
 ```bash
 COMMIT=$(git subtree split -q --prefix=Code/AgentSuite)          # in the monorepo
 DIR=$(mktemp -d) && git archive "$COMMIT" | tar -x -C "$DIR"
-cd "$DIR" && claude plugin validate . --strict && claude plugin validate plugins/xnd --strict
+cd "$DIR" && claude plugin validate . --strict && claude plugin validate plugins/xnd
 cd CLI && bun install --frozen-lockfile && XND_BINARY="$DIR/plugins/xnd/bin/xnd" bun test
 git -C <monorepo> push skill-suite "$COMMIT":refs/heads/main      # what `git subtree push` does
 ```
 
-`XND_BINARY` runs the fixtures against the exported `bin/xnd` instead of the source. Its folder has no `node_modules` above it, so a binary that needs anything outside the plugin fails here, and so does a missing one. In the monorepo, `xnd-dev deploy agent-suite-check` runs these checks, and `xnd-dev deploy agent-suite-publish-github` runs them and then pushes the same commit.
+The plugin is validated without `--strict`: since Claude Code 2.1.337 the validator warns that claude.ai refuses a plugin with a `bin/` folder, which the suite accepts (→ `bin/` reaches the agent, not the terminal). Any other warning still needs fixing. `XND_BINARY` runs the fixtures against the exported `bin/xnd` instead of the source. Its folder has no `node_modules` above it, so a binary that needs anything outside the plugin fails here, and so does a missing one. In the monorepo, `xnd-dev deploy agent-suite-check` runs these checks, and `xnd-dev deploy agent-suite-publish-github` runs them and then pushes the same commit.
 
 ### After publishing
 
