@@ -4,6 +4,18 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.3.2 — 2026.12.11
+
+**An icon for the plugin.**
+
+`plugins/xnd/.claude-plugin/icon.png`, the XANDERIA lion: a square 1000 × 1000 PNG with a white background, 90 KB. It is where `claude plugin validate` looks without an `icon` field in `plugin.json`, and inside the plugin directory's limits (square PNG or JPEG, 512 to 2048 px, under 2 MB; no SVG or WebP).
+
+The validator in Claude Code 2.1.337 also warns that claude.ai refuses a plugin with files in `bin/`. That is the known trade-off of shipping `xnd` there ([MAINTAINING.md](MAINTAINING.md#bin-reaches-the-agent-not-the-terminal)), so validate the plugin without `--strict` and treat every other warning as an error ([Check the export](MAINTAINING.md#check-the-export-not-the-working-tree)).
+
+Nothing else changes, and no project needs a migration.
+
+
+
 ## 1.3.1 — 2026.12.08
 
 **The CLI on Windows: paths stay `/`-separated.**
