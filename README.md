@@ -29,7 +29,7 @@ Skills are grouped by namespace, so `/xnd:` plus a prefix tells you what a skill
 The plugin also brings a small CLI, `xnd`, which your agent can call by name once the plugin is enabled. It needs [Bun](https://bun.com) 1.2.21 or later:
 
 - **`xnd kb verify`** lints the knowledge base: frontmatter, types, index coverage, links, `log.md` headings, stale dates, and whether the generated rules file still matches your configuration. The skills use it as the verifier.
-- **`xnd kb format`** formats Markdown by the `formatting` rules in your configuration: unwrapped prose, heading tree and spacing, dates in your format. After every Markdown edit, a hook runs it on the edited file. Every rule is off until you turn it on, so a project that sets nothing has nothing changed.
+- **`xnd kb format`** formats Markdown by the `formatting` rules in your configuration: unwrapped prose, heading tree and spacing, dates in your format. After every Markdown edit, a hook runs it on the edited file. Every rule is off until you turn it on, so a project that sets nothing has nothing changed. The rules live only in your configuration: the base prompt names none of them, so changing one never leaves a stale copy behind (1.4.0).
 
 
 

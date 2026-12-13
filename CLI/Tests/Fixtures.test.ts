@@ -89,7 +89,7 @@ describe('kb verify', () =>
         expect(runKB(makeRepository('Findings'), [ 'verify', '--strict' ])).toMatchSnapshot()
     })
 
-    test('a base prompt that drifted from its configuration', () =>
+    test('a base prompt that drifted from its configuration; formatting.* is not expected there', () =>
     {
         expect(runKB(makeRepository('Drift'), [ 'verify' ])).toMatchSnapshot()
     })

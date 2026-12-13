@@ -4,6 +4,21 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.4.0 — 2026.12.13
+
+**Formatting settings live only in `Configuration.yaml`.**
+
+Found in another project: it switched `formatting.prose.wrapping` to `preserve`, but its base prompt still told every session to hard-wrap, and `/xnd:kb-update` would have written that rule back. The formatter (`xnd kb format` and the PostToolUse hook) already enforces every `formatting` key, so a prose copy for agents only added a way to be wrong.
+
+- **`/xnd:kb-update`** no longer writes a wrapping rule or a `formatting.*` row into the base prompt, at install or when it regenerates. The base prompt carries one line instead: formatting is configured in `Configuration.yaml` and applied by `xnd kb format`, run by hand only with explicit paths, since without them it formats every Markdown file in its scope.
+- **`xnd kb verify`** no longer expects `formatting.prose.wrapping` in the Bundle Configuration table, so a base prompt without it is not reported as out of date.
+- **`/xnd:kb-check-setup`** Check 6 no longer expects it, and reports a `formatting` row, a rule the hook enforces or a `formatting` value that is still in the base prompt, `AGENTS.md` or `CLAUDE.md`.
+- **Where Bun is missing**, the hook does nothing and no prose names the style, so agents write as they please until someone runs the formatter. A copy that teaches the wrong rule in every session was judged worse.
+
+Migration: [1.4.0-A](plugins/xnd/Update%20Migration.md#140-a--formatting-restated-outside-the-configuration) removes the row and the prose from the base prompt and adds the line. It also removes the same restatements from `AGENTS.md` and `CLAUDE.md`, after the human approves the exact edits, keeping what the hook does not enforce: table guidance stays, without its numbers. `Configuration.yaml` is left alone. 0.14.0-A's *Verify* no longer looks in the base prompt.
+
+
+
 ## 1.3.2 — 2026.12.11
 
 **An icon for the plugin.**

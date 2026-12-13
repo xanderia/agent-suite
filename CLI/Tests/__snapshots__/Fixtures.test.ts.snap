@@ -63,13 +63,12 @@ exports[`kb verify every finding kind, immutable zones included 1`] = `
   ✖ 8 error(s), 8 warning(s)"
 `;
 
-exports[`kb verify a base prompt that drifted from its configuration 1`] = `
+exports[`kb verify a base prompt that drifted from its configuration; formatting.* is not expected there 1`] = `
 "exit 0
-  ⚠ Notes/Knowledge Base/Base Prompt.md — out of date with Configuration.yaml — \`formatting.prose.wrapping\` is \`never\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\`
   ⚠ Notes/Knowledge Base/Base Prompt.md — out of date with Configuration.yaml — \`verifier\` is \`xnd kb verify\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\`
 
   Checked 6 markdown files (3 concepts)
-  ⚠ 0 errors, 2 warning(s)"
+  ⚠ 0 errors, 1 warning(s)"
 `;
 
 exports[`kb verify a bundle outside Notes/, root taken from where its configuration lives 1`] = `

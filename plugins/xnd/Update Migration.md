@@ -31,6 +31,7 @@ It is written for your agent as much as for you. It ships inside the plugin, so 
 
 | ID | | What | Fix by |
 | :--- | :--- | :--- | :--- |
+| [1.4.0-A](#140-a--formatting-restated-outside-the-configuration) | 🟠 | Formatting restated outside the configuration | `kb-update`, from this file |
 | [1.3.0-A](#130-a--a-commit-confirmation-that-could-not-be-turned-off) | 🟢 | A commit confirmation that could not be turned off | you |
 | [1.1.0-A](#110-a--front-matter-that-is-not-valid-yaml) | 🟠 | Front matter that is not valid YAML | `kb-update`, from this file |
 | [1.1.0-B](#110-b--workarounds-for-a-bundle-rooted-at-) | 🟢 | Workarounds for a bundle rooted at `/` | you |
@@ -68,6 +69,25 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 
 
 ---
+
+
+
+## 1.4.0
+
+### 1.4.0-A · Formatting restated outside the configuration
+
+🟠 Up to 1.3.x, `kb-update` wrote the prose-wrapping rule into the base prompt, as a Bundle Configuration row and as prose, and `xnd kb verify` and `/xnd:kb-check-setup` demanded the row. The formatter already enforces `formatting.prose.wrapping`, so the copy only added a way to be wrong: a project that switched to `preserve` kept a base prompt telling every session to hard-wrap, and `kb-update` put the rule back. Projects often restated the same rules in `AGENTS.md` or `CLAUDE.md` too. From 1.4.0 `formatting.*` lives only in `Configuration.yaml`, and the base prompt carries one line saying so.
+
+What counts as a restatement depends on what the formatter does while an agent edits:
+
+- **Rewritten by the hook**: wrapping, heading tree, heading spacing (and dates, but `naming.dates` is not a formatting key and stays in the base prompt). A passage stating one of these is redundant.
+- **Reported back to the agent by the hook**: bold-title bullets, Title Case headings. Redundant too: the agent hears it at the edit.
+- **Not enforced while editing**: table limits, which only `xnd kb format --check` reports. Guidance such as *tables only for few-word cells; convert a wide one when you work in the file* is not redundant and stays. Only the numbers go, replaced by a pointer to `Configuration.yaml`.
+- **Any restated value** (`never`, `preserve`, `60`, `4` columns) is a restatement, whatever the rule.
+
+- **Detect.** Read `AGENTS.md`, `CLAUDE.md` and the base prompt from disk. In the base prompt: a Bundle Configuration row naming a `formatting.` key, a redundant passage or a restated value, or no line *Formatting is configured in `Configuration.yaml` and applied by `xnd kb format`*. In either instruction file, outside the anchor section: a redundant passage or a restated value. Elsewhere, such as a style guide the sessions do not load: a restated value only.
+- **Fix.** `kb-update`, from this file. In the base prompt, remove the row and the passages and add the formatting line from [Install step 8](skills/kb-update/SKILL.md#8-write-the-install-artifacts). In the instruction files, remove the redundant passages and restated values, keeping what is not redundant, reworded to point at `Configuration.yaml` where a value was; show every passage with its replacement and ask once for all of them, because hard rule 7 allows an edit there only with the human's approval, then make exactly the confirmed edits. Leave `Configuration.yaml` untouched. A restated value elsewhere is listed for the human (you).
+- **Verify.** `/xnd:kb-check-setup` Check 6 finds no `formatting` row, redundant passage or restated value in the base prompt or either instruction file, and `xnd kb verify` reports no base-prompt drift for it.
 
 
 
@@ -152,8 +172,8 @@ Nothing to migrate. The `commit` group is written by `/xnd:project-commit`'s own
 🟢 Before 0.14.0 the config had no say over line breaks in Markdown prose. Agents wrapped or didn't as they pleased, and a project that wanted one style could only state it in prose of its own.
 
 - **Detect.** `Configuration.yaml` has no `formatting.prose.wrapping`.
-- **Fix.** `kb-update`, from this file: sample the bundle's Markdown and ask [Install question 4](skills/kb-update/SKILL.md#4-prose-wrapping), recommending what is dominant; write the answer under a new top-level `formatting:` group, then regenerate the base prompt, so its Bundle Configuration table quotes the value and its rules state it. A project verifier or formatter that should enforce the key is yours to update (you).
-- **Verify.** `/xnd:kb-check-setup` Check 6 finds `formatting.prose.wrapping` quoted in the base prompt.
+- **Fix.** `kb-update`, from this file: sample the bundle's Markdown and ask [Install question 4](skills/kb-update/SKILL.md#4-prose-wrapping), recommending what is dominant; write the answer under a new top-level `formatting:` group. Nothing else restates it: before 1.4.0 the base prompt quoted it too, which [1.4.0-A](#140-a--formatting-restated-outside-the-configuration) undoes. A project verifier or formatter that should enforce the key is yours to update (you).
+- **Verify.** `Configuration.yaml` has `formatting.prose.wrapping`, and `xnd kb format --check` runs without a configuration error.
 
 
 

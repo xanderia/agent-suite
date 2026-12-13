@@ -149,7 +149,7 @@ How line breaks in Markdown prose (`.md`, `.mdx`) are written. Stored as `format
 
 If the bundle has existing files, **sample them first and recommend what is already dominant.** Plain text (`.txt`) is not prose in this sense: it has no Markdown structure, so a formatter cannot tell a wrapped paragraph from a deliberate line. Say so if asked. Tables, headings, code fences and front matter stay line-based under every setting.
 
-This answer is a rule for writers, agents included. The plugin enforces it where Bun is installed: its PostToolUse hook runs `xnd kb format` on every Markdown file the agent edits, and `xnd kb format` applies it repo-wide on demand. Say so in the base prompt only where that holds.
+The formatter enforces the answer: the plugin's PostToolUse hook runs `xnd kb format` on every Markdown file the agent edits (where Bun is installed), and `xnd kb format` applies it on demand. **The answer is never restated in prose** — not in the base prompt, not in `{Instructions_File}`, not in the Bundle Configuration table. `Configuration.yaml` is its only copy: a prose copy goes stale the day the key changes, and then teaches the old rule in every session (1.4.0). The same holds for every other `formatting` key the hook enforces. Table limits are the exception: the hook leaves tables out, so guidance such as *tables only for few-word cells* may stand in prose, without the numbers.
 
 The other `formatting` rules — heading tree, heading spacing, sentence-case headings, bold-title bullets, table limits — are **not asked about**. They are off unless set, so a project that sets nothing keeps its style. Write them into `Configuration.yaml` commented out, with their choices, so the human sees what exists; offer one only when the existing files already follow it.
 
@@ -185,7 +185,11 @@ Each created folder gets an `index.md`.
 ### 8. Write the install artifacts
 
 1. **`{Metadata_Dir}/_Configuration_/Configuration.yaml`** — every answer above, grouped under `spec`, `layout`, `naming`, `formatting`, `vocabulary`, `zones`, plus `verifier` and `title`. Write it with comments: it is meant to be read and edited by a human. Put `okf_version` in the bundle-root `index.md` frontmatter instead, per OKF §12 — and nowhere else.
-2. **The base prompt** at `layout.base_prompt` — `{Metadata_Dir}/Knowledge Base/Base Prompt.md`, both names cased per `naming.folders` and `naming.files`. A normal concept document (full frontmatter, listed in its directory's `index.md`) carrying the resolved config, the verifier instruction, the naming conventions, the prose-wrapping rule, the immutable-zone and archiving rules, and this rule:
+2. **The base prompt** at `layout.base_prompt` — `{Metadata_Dir}/Knowledge Base/Base Prompt.md`, both names cased per `naming.folders` and `naming.files`. A normal concept document (full frontmatter, listed in its directory's `index.md`) carrying the resolved config (without `formatting.*`), the verifier instruction, the naming conventions, the immutable-zone and archiving rules, this one line on formatting, verbatim:
+
+   > **Formatting** is configured in `Configuration.yaml` and applied by `xnd kb format`, which the plugin's hook runs on every Markdown file an agent edits. Run it by hand only with explicit paths: without them it formats every Markdown file in its scope, by default the whole repository.
+
+   and this rule:
 
    > **Adding a knowledge base.** When asked to add a KB, ask **two** questions before writing anything, each with one option pre-marked `(recommended)`:
    >
@@ -240,7 +244,8 @@ Runs first on every maintain run. It is cheap, and everything after it assumes t
 8. **Regenerate the base prompt from the config.** This is the step that makes hand-editing `Configuration.yaml` safe, so treat it as mechanical rather than a judgement call:
 
    - The base prompt's `## Bundle Configuration` table is **generated**. Render it fresh from the config, quoting every value **verbatim in a code span** — `` `title-case` ``, not "Title Case with spaces". A prose paraphrase cannot be checked, and an uncheckable claim drifts.
-   - Every other derived fact in the base prompt — immutable zones, the type vocabulary, the verifier command, naming rules, the prose-wrapping rule, the paths in `layout` — is regenerated the same way.
+   - Every other derived fact in the base prompt — immutable zones, the type vocabulary, the verifier command, naming rules, the paths in `layout` — is regenerated the same way.
+   - **`formatting.*` stays out**, of the table and of the prose: the formatter reads those keys itself ([4. Prose wrapping](#4-prose-wrapping)). The base prompt carries only the one formatting line from [Install step 8](#8-write-the-install-artifacts), which names no value. A row or a passage that restates a `formatting` rule the hook enforces, or any `formatting` value, is removed; `Configuration.yaml` is left as it is. The same restatements in `AGENTS.md` or `CLAUDE.md`, outside the anchor section, are removed too, after the human approves the exact edits (hard rule 7). [1.4.0-A](../../Update%20Migration.md#140-a--formatting-restated-outside-the-configuration) says what counts.
    - **Compare by re-rendering, not by checksum.** A stored hash would be a second source of truth about the same fact, and would go stale exactly when it matters. Render, diff, rewrite on mismatch.
 
    A stale base prompt is the worst failure this skill has, because it is invisible: the file is expanded into context at launch and still *reads* like instruction while teaching the wrong rules. Where the project's verifier can check this (XND's does), say so in the report.

@@ -217,6 +217,9 @@ function isImmutablePath(relPath: string, globs: Bun.Glob[]): boolean
  * The check is deliberately literal: the base prompt's `Bundle Configuration` table quotes each
  * value verbatim in a code span, so "is it still current?" is a substring test rather than a fuzzy
  * comparison that could pass on a near-miss.
+ *
+ * `formatting.*` is not among the keys: the formatter reads it from `Configuration.yaml` itself, and the
+ * base prompt does not restate it (1.4.0), so a base prompt without it is current.
  */
 function checkBasePromptDrift(projectRoot: string, config: BundleConfig, issues: VerifyIssue[]): void
 {
@@ -249,7 +252,6 @@ function checkBasePromptDrift(projectRoot: string, config: BundleConfig, issues:
         ['naming.files',                                    config.Raw['naming']?.['files']],
         ['naming.folders',                                  config.Raw['naming']?.['folders']],
         ['naming.dates',                                    config.Raw['naming']?.['dates']],
-        ['formatting.prose.wrapping',                       config.Raw['formatting']?.['prose']?.['wrapping']],
         ['verifier',                                        config.Raw['verifier']],
     ]
 

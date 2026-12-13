@@ -136,10 +136,11 @@ Now read the base prompt. Its `## Bundle Configuration` table must quote each of
 
 - `spec.sha`, `layout.root`, `layout.metadata_dir`
 - `naming.files`, `naming.folders`, `naming.dates` (`naming.dates_in_filenames` before 0.13.0: report it as [0.13.0-A](../../Update%20Migration.md#0130-a--date-format-scoped-to-filenames))
-- `formatting.prose.wrapping` (absent before 0.14.0: report it as [0.14.0-A](../../Update%20Migration.md#0140-a--no-prose-wrapping-rule))
 - `zones.ignore` and `verifier`
 
-Any value that is missing or different is ⚠️. The base prompt is teaching stale rules, and `/xnd:kb-update` regenerates it. The project's own verifier may check this too, but this skill does not run it.
+Any value that is missing or different is ⚠️. The base prompt is teaching stale rules, and `/xnd:kb-update` regenerates it.
+
+**`formatting.*` must not be there.** The formatter reads those keys from `Configuration.yaml` and nothing restates them (1.4.0). In the base prompt, a Bundle Configuration row naming a `formatting` key is ⚠️ [1.4.0-A](../../Update%20Migration.md#140-a--formatting-restated-outside-the-configuration), whatever the value: a copy that agrees today drifts the next time the key changes. In the base prompt and in `AGENTS.md` and `CLAUDE.md` (both, read from disk), a passage stating a rule the hook enforces (wrapping, heading tree or spacing, heading case, bold-title bullets), or any `formatting` value, is ⚠️ under the same ID. Table guidance without numbers is fine: the hook does not enforce tables. A base prompt without any of it is correct.
 
 ### 7. Import depth
 

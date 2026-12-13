@@ -11,7 +11,6 @@ description: Generated operating instructions.
 | `layout.root` | `Notes` |
 | `layout.metadata_dir` | `Notes` |
 | `naming.dates` | `YYYY.MM.DD` |
-| `formatting.prose.wrapping` | `never` |
 | `verifier` | `xnd kb verify` |
 
 # Working in the bundle
