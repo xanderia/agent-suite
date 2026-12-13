@@ -4,6 +4,22 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.5.0 — 2026.12.14
+
+**`xnd kb verify` reports a record dated in the future.**
+
+Found in another project: front matter stamped `23:50Z` (a local time with an offset that was not its own) passed a clean run. Every OKF timestamp except `stale_after` records something that already happened, so a future one is always wrong.
+
+- **Front matter**: `generated.at`, every `verified[].at`, every `sources[].last_modified`, and both ends of every `usage_window` (top level and per source) are errors when they lie in the future. A value with a time counts from its instant, with five minutes for clocks that disagree; a bare date only once no timezone has reached it (UTC+14). `stale_after` is unchanged.
+- **`log.md` date headings** after that date are errors too.
+- Both are house rules, so inside `zones.immutable` they are suppressed and counted like the others, and `--strict` shows them.
+
+A stamp that was an hour ahead is no longer caught once that hour has passed. The check catches the mistake while it is fresh, not afterwards.
+
+Migration: [1.5.0-A](plugins/xnd/Update%20Migration.md#150-a--records-dated-in-the-future) corrects future stamps the new check finds.
+
+
+
 ## 1.4.0 — 2026.12.13
 
 **Formatting settings live only in `Configuration.yaml`.**

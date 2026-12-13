@@ -14,10 +14,15 @@ exports[`kb verify a conformant bundle 1`] = `
 
 exports[`kb verify every finding kind 1`] = `
 "exit 1
+  ✖ Notes/Future.md — generated.at \`2999-01-01T23:50:00Z\` lies in the future — check its UTC offset
+  ✖ Notes/Future.md — verified.at \`2999-01-01\` lies in the future
+  ✖ Notes/Future.md — sources.last_modified \`2999-01-01T00:00:00+01:00\` lies in the future — check its UTC offset
+  ✖ Notes/Future.md — usage_window.to \`2999-01-01T00:00:00Z\` lies in the future — check its UTC offset
   ✖ Notes/No Frontmatter.md — missing or unparseable YAML frontmatter
   ✖ Notes/No Type.md — frontmatter has no non-empty \`type\` field
   ✖ Notes/Sub/index.md — index.md must not contain frontmatter (only the bundle root may declare okf_version)
   ✖ Notes/Sub/log.md — log.md must not contain frontmatter
+  ✖ Notes/Sub/log.md — log.md date heading \`2999-01-01\` lies in the future
   ✖ Notes/Sub/log.md — log.md date heading \`2026.08.31\` is not ISO 8601 YYYY-MM-DD (OKF §7)
   ✖ [immutable] Notes/_Archive_/Ancient.md — missing or unparseable YAML frontmatter
   ✖ Notes/index.md — broken link: Gone.md
@@ -29,12 +34,12 @@ exports[`kb verify every finding kind 1`] = `
   ⚠ Notes/Wrong Type.md — type \`Other-Type\` is not in \`vocabulary.types\`
   ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
 
-  Checked 14 markdown files (11 concepts)
-  ✖ 8 error(s), 6 warning(s)
+  Checked 15 markdown files (12 concepts)
+  ✖ 13 error(s), 6 warning(s)
   · 2 house-rule finding(s) suppressed in immutable zones — run with --strict to see them
 
-  Trust tiers — derived from \`verified\` only (9 concepts):
-    human-reviewed:    0
+  Trust tiers — derived from \`verified\` only (10 concepts):
+    human-reviewed:    1
     machine-confirmed: 0
     unverified:        9
     (\`verified\` is added on human review, never bulk-stamped)"
@@ -42,10 +47,15 @@ exports[`kb verify every finding kind 1`] = `
 
 exports[`kb verify every finding kind, immutable zones included 1`] = `
 "exit 1
+  ✖ Notes/Future.md — generated.at \`2999-01-01T23:50:00Z\` lies in the future — check its UTC offset
+  ✖ Notes/Future.md — verified.at \`2999-01-01\` lies in the future
+  ✖ Notes/Future.md — sources.last_modified \`2999-01-01T00:00:00+01:00\` lies in the future — check its UTC offset
+  ✖ Notes/Future.md — usage_window.to \`2999-01-01T00:00:00Z\` lies in the future — check its UTC offset
   ✖ Notes/No Frontmatter.md — missing or unparseable YAML frontmatter
   ✖ Notes/No Type.md — frontmatter has no non-empty \`type\` field
   ✖ Notes/Sub/index.md — index.md must not contain frontmatter (only the bundle root may declare okf_version)
   ✖ Notes/Sub/log.md — log.md must not contain frontmatter
+  ✖ Notes/Sub/log.md — log.md date heading \`2999-01-01\` lies in the future
   ✖ Notes/Sub/log.md — log.md date heading \`2026.08.31\` is not ISO 8601 YYYY-MM-DD (OKF §7)
   ✖ [immutable] Notes/_Archive_/Ancient.md — missing or unparseable YAML frontmatter
   ✖ Notes/index.md — broken link: Gone.md
@@ -59,8 +69,8 @@ exports[`kb verify every finding kind, immutable zones included 1`] = `
   ⚠ [immutable] Notes/_Archive_/Old Plan.md — broken link: ../Deleted.md
   ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
 
-  Checked 14 markdown files (11 concepts)
-  ✖ 8 error(s), 8 warning(s)"
+  Checked 15 markdown files (12 concepts)
+  ✖ 13 error(s), 8 warning(s)"
 `;
 
 exports[`kb verify a base prompt that drifted from its configuration; formatting.* is not expected there 1`] = `

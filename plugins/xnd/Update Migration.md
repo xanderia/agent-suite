@@ -31,6 +31,7 @@ It is written for your agent as much as for you. It ships inside the plugin, so 
 
 | ID | | What | Fix by |
 | :--- | :--- | :--- | :--- |
+| [1.5.0-A](#150-a--records-dated-in-the-future) | 🟠 | Records dated in the future | `kb-update`, from this file |
 | [1.4.0-A](#140-a--formatting-restated-outside-the-configuration) | 🟠 | Formatting restated outside the configuration | `kb-update`, from this file |
 | [1.3.0-A](#130-a--a-commit-confirmation-that-could-not-be-turned-off) | 🟢 | A commit confirmation that could not be turned off | you |
 | [1.1.0-A](#110-a--front-matter-that-is-not-valid-yaml) | 🟠 | Front matter that is not valid YAML | `kb-update`, from this file |
@@ -69,6 +70,18 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 
 
 ---
+
+
+
+## 1.5.0
+
+### 1.5.0-A · Records dated in the future
+
+🟠 Up to 1.4.x, `xnd kb verify` checked `stale_after` against the clock and no other timestamp, so a `generated.at` or `verified[].at` written with the wrong offset (a local `23:50` given a `Z`) passed a clean run. A `verified` stamp in the future claims a review newer than any that happened. From 1.5.0 every recorded timestamp and every `log.md` date heading in the future is an error.
+
+- **Detect.** Run `xnd kb verify`: findings ending in *lies in the future*. A stamp only a few hours ahead stops being reported once that time passes, so run it soon after updating.
+- **Fix.** `kb-update`, from this file. For each finding, take the time the change was made: the author date of the last commit that touched the file (`git log -1 --format=%aI -- <file>`) if that commit wrote the stamp, otherwise the current time, with the machine's own offset. Write it in place of the future value. Move a future `log.md` heading to the date its entries were written, merging with an existing heading of that date. Leave `stale_after` alone, and every file in `zones.immutable`: list those for the human (you).
+- **Verify.** `xnd kb verify` reports no *lies in the future* finding.
 
 
 

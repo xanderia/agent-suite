@@ -27,8 +27,8 @@ function getChalk()
  * The three hard conformance rules are identical in v0.1 and v0.2; v0.2 only adds *optional*
  * frontmatter families (`sources`, `generated`, `verified`, `status`, `stale_after`) — all of which
  * are non-errors when absent. Front matter is parsed as YAML, so a quoted value reads like a bare one.
- * `xnd kb verify --trust` reports the derived trust-tier distribution, and a past `stale_after`
- * date raises a warning.
+ * `xnd kb verify --trust` reports the derived trust-tier distribution, a past `stale_after`
+ * date raises a warning, and any other timestamp in the future an error (1.5.0).
  *
  * Files come from the shared listing (Files.ts): `.md` under `layout.root`, minus the hard floor and the
  * ignore strategy. Files in `zones.vendored` (upstream documentation kept in upstream's form) get their
@@ -109,6 +109,54 @@ function isPast(value: unknown, now: Date): boolean | null
     if (Number.isNaN(instant)) return null
 
     return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text < now.toISOString().slice(0, 10) : instant < now.getTime()
+}
+
+
+
+/**
+ * The latest calendar date anywhere on Earth (UTC+14): a bare date after it has not begun in any
+ * timezone, so whoever wrote it wrote a date still to come.
+ */
+function getLatestDate(now: Date): string
+{
+    return new Date(now.getTime() + 14 * 3600_000).toISOString().slice(0, 10)
+}
+
+
+
+/**
+ * Whether a timestamp lies in the future: one with a time from its instant, allowing five minutes for
+ * clocks that disagree; a bare date once no timezone has reached it. Null when the value is no date at all.
+ */
+function isFuture(value: unknown, now: Date): boolean | null
+{
+    const text = value instanceof Date ? value.toISOString() : String(value)
+    const instant = Date.parse(text)
+    if (Number.isNaN(instant)) return null
+
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text > getLatestDate(now) : instant > now.getTime() + 5 * 60_000
+}
+
+
+
+/**
+ * Every timestamp that records something which already happened (OKF §5): `generated.at`, each
+ * `verified[].at`, each `sources[].last_modified` and both ends of every `usage_window`. Only
+ * `stale_after` may name a time still to come. Keys as a reader finds them (`verified.at`).
+ */
+function getRecordedTimestamps(fields: Record<string, unknown>): [ string, unknown ][]
+{
+    const asList = (value: unknown) => (Array.isArray(value) ? value : [ value ]).filter((entry): entry is Record<string, unknown> => entry !== null && typeof entry === 'object' && !Array.isArray(entry))
+    const window = (key: string, value: unknown): [ string, unknown ][] => asList(value).flatMap((entry) => [ [ `${key}.from`, entry['from'] ], [ `${key}.to`, entry['to'] ] ] as [ string, unknown ][])
+    const sources = asList(fields['sources'])
+
+    return ([
+        ...asList(fields['generated']).map((entry) => [ 'generated.at', entry['at'] ]),
+        ...asList(fields['verified']).map((entry) => [ 'verified.at', entry['at'] ]),
+        ...sources.map((entry) => [ 'sources.last_modified', entry['last_modified'] ]),
+        ...sources.flatMap((entry) => window('sources.usage_window', entry['usage_window'])),
+        ...window('usage_window', fields['usage_window']),
+    ] as [ string, unknown ][]).filter(([ , value ]) => value !== undefined && value !== null)
 }
 
 
@@ -273,9 +321,10 @@ function checkBasePromptDrift(projectRoot: string, config: BundleConfig, issues:
  * 8601 `YYYY-MM-DD`. This is part of conformance rule 3 (reserved files follow their structure), so
  * a `## 2026.08.31` heading is a spec error, not a house-style preference — the project's
  * `naming.dates` governs every other date a person reads, and must not leak in here. Headings that do not begin with a
- * year are left alone: they are prose sections, not date groups.
+ * year are left alone: they are prose sections, not date groups. A date no timezone has reached yet
+ * is a house-rule error: a log records what happened.
  */
-function checkLogHeadings(relFile: string, content: string, issues: VerifyIssue[], immutable: boolean): void
+function checkLogHeadings(relFile: string, content: string, issues: VerifyIssue[], immutable: boolean, now: Date): void
 {
     const withoutCodeBlocks = content.replace(/```[\s\S]*?```/g, '')
 
@@ -284,6 +333,10 @@ function checkLogHeadings(relFile: string, content: string, issues: VerifyIssue[
         if (!/^\d{4}-\d{2}-\d{2}$/.test(match[1]))
         {
             issues.push({ file: relFile, message: `log.md date heading \`${match[1]}\` is not ISO 8601 YYYY-MM-DD (OKF §7)`, level: 'error', rule: 'spec', immutable })
+        }
+        else if (match[1] > getLatestDate(now))
+        {
+            issues.push({ file: relFile, message: `log.md date heading \`${match[1]}\` lies in the future`, level: 'error', rule: 'house', immutable })
         }
     }
 }
@@ -411,6 +464,16 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
                         issues.push({ file: relFile, message: `content past its stale_after date (${staleAfter instanceof Date ? staleAfter.toISOString() : String(staleAfter)}) — re-verify`, level: 'warning', rule: 'house', immutable })
                     }
                 }
+
+                // A record of something done cannot be dated later than now. The usual cause is a
+                // local time written with a `Z` (or another offset) that is not its own.
+                for (const [ key, value ] of getRecordedTimestamps(fields))
+                {
+                    if (isFuture(value, now))
+                    {
+                        issues.push({ file: relFile, message: `${key} \`${String(value)}\` lies in the future${String(value).includes('T') ? ' — check its UTC offset' : ''}`, level: 'error', rule: 'house', immutable })
+                    }
+                }
             }
         }
         else if (name === 'index.md')
@@ -444,7 +507,7 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
                 issues.push({ file: relFile, message: 'log.md must not contain frontmatter', level: 'error', rule: 'spec', immutable })
             }
 
-            checkLogHeadings(relFile, content, issues, immutable)
+            checkLogHeadings(relFile, content, issues, immutable, now)
         }
 
         if (!isReserved && !vendored)
