@@ -555,7 +555,7 @@ import { parseArgs } from "util";
 var plugin_default = {
   name: "xnd",
   description: "\uD83E\uDD81 XANDERIA Knowledge Base \u2014 portable OKF bundle maintenance, deep codebase review, chunked commits, and plugin lifecycle skills.",
-  version: "1.5.0",
+  version: "1.6.0",
   author: {
     name: "Alex Grafe",
     url: "https://xanderia.one"
@@ -1285,7 +1285,7 @@ function formatFiles(ProjectRoot, Configuration, Paths, Options = {}) {
 }
 
 // Commands/Verify.ts
-import { readdirSync, readFileSync as readFileSync4 } from "fs";
+import { existsSync as existsSync2, readdirSync, readFileSync as readFileSync4 } from "fs";
 import { dirname as dirname2, join as join4, posix as posix2, resolve as resolve3 } from "path";
 function getChalk() {
   return source_default;
@@ -1385,6 +1385,9 @@ function readBundleConfig(configuration) {
 function isImmutablePath(relPath, globs) {
   return globs.some((glob) => glob.match(relPath));
 }
+function getSection(content, title) {
+  return content.match(new RegExp(`^#{1,2} ${title}$[\\s\\S]*?(?=^#{1,2} |(?![\\s\\S]))`, "m"))?.[0] ?? null;
+}
 function checkBasePromptDrift(projectRoot, config, issues) {
   if (!config.BasePrompt)
     return;
@@ -1395,7 +1398,7 @@ function checkBasePromptDrift(projectRoot, config, issues) {
     issues.push({ file: config.Path, message: `layout.base_prompt points at a file that does not exist: ${config.BasePrompt}`, level: "error", rule: "house", immutable: false });
     return;
   }
-  const section = content.match(/^#{1,2} Bundle Configuration$[\s\S]*?(?=^#{1,2} |(?![\s\S]))/m)?.[0];
+  const section = getSection(content, "Bundle Configuration");
   if (!section) {
     issues.push({ file: config.BasePrompt, message: "base prompt has no `Bundle Configuration` section (`#` or `##`) to check against Configuration.yaml", level: "warning", rule: "house", immutable: false });
     return;
@@ -1414,6 +1417,72 @@ function checkBasePromptDrift(projectRoot, config, issues) {
       continue;
     if (!section.includes(`\`${value}\``)) {
       issues.push({ file: config.BasePrompt, message: `out of date with Configuration.yaml \u2014 \`${key}\` is \`${value}\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    }
+  }
+}
+function getMarkerConcepts(concepts, metadataDir, name) {
+  const prefix = metadataDir === "" ? "" : `${metadataDir}/`;
+  const pattern = new RegExp(`^_${name}_?/`, "i");
+  return concepts.filter(({ File }) => File.startsWith(prefix) && pattern.test(File.slice(prefix.length)));
+}
+function checkWorkflowList(projectRoot, config, concepts, metadataDir, issues) {
+  const reviewPrompt = config.Raw["layout"]?.["review_prompt"];
+  const workflows = getMarkerConcepts(concepts, metadataDir, "workflows").filter(({ File, Fields }) => File !== reviewPrompt && getText(Fields["status"]) !== "deprecated");
+  if (!config.BasePrompt || workflows.length === 0)
+    return;
+  const path = join4(projectRoot, config.BasePrompt);
+  if (!existsSync2(path))
+    return;
+  const section = getSection(readFileSync4(path, "utf-8"), "Workflows");
+  if (!section) {
+    issues.push({ file: config.BasePrompt, message: `base prompt has no \`Workflows\` section (\`#\` or \`##\`), so sessions do not know the project's ${workflows.length} workflow(s); re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    return;
+  }
+  const linked = getLinkedPaths(dirname2(path), section);
+  for (const { File } of workflows) {
+    if (!linked.has(join4(projectRoot, File))) {
+      issues.push({ file: config.BasePrompt, message: `workflow not listed under \`Workflows\`: ${File}; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    }
+  }
+}
+function getLastVerified(fields, dateFormat) {
+  const entries = Array.isArray(fields["verified"]) ? fields["verified"] : [fields["verified"]];
+  const newest = entries.map((entry) => entry?.["at"]).filter((at) => at !== undefined && at !== null).map((at) => at instanceof Date ? at.toISOString() : String(at)).filter((at) => !Number.isNaN(Date.parse(at))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+  if (newest === undefined)
+    return null;
+  const [year, month, day] = newest.slice(0, 10).split("-");
+  return dateFormat.replace("YYYY", year).replace("MM", month).replace("DD", day);
+}
+function checkRegistry(projectRoot, config, concepts, metadataDir, issues) {
+  const heads = getMarkerConcepts(concepts, metadataDir, "external").filter(({ File }) => posix2.basename(File) === "gotchas.md");
+  if (heads.length === 0)
+    return;
+  const folder = heads[0].File.split("/").slice(0, metadataDir === "" ? 1 : metadataDir.split("/").length + 1).join("/");
+  const index = posix2.join(folder, "index.md");
+  const path = join4(projectRoot, index);
+  const section = existsSync2(path) ? getSection(readFileSync4(path, "utf-8"), "Registry") : null;
+  if (!section) {
+    issues.push({ file: index, message: `no \`Registry\` section (\`#\` or \`##\`) listing the ${heads.length} external KB(s) with their documented versions; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    return;
+  }
+  const dateFormat = typeof config.Raw["naming"]?.["dates"] === "string" ? config.Raw["naming"]["dates"] : "YYYY-MM-DD";
+  const rows = section.split(`
+`).filter((line) => line.startsWith("|")).map((line) => ({ Line: line, Linked: getLinkedPaths(dirname2(path), line) }));
+  for (const { File, Fields } of heads) {
+    const kb = posix2.dirname(File);
+    const name = posix2.relative(folder, kb);
+    const row = rows.find(({ Linked }) => [kb, `${kb}/index.md`, File].some((target) => Linked.has(join4(projectRoot, target))));
+    if (!row) {
+      issues.push({ file: index, message: `external KB not in the Registry: ${name}; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+      continue;
+    }
+    const version = Fields["upstream"]?.["version"];
+    if (version !== undefined && version !== null && !row.Line.includes(`\`${String(version)}\``)) {
+      issues.push({ file: index, message: `Registry row \`${name}\` is out of date: its gotchas.md documents version \`${String(version)}\`; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
+    }
+    const verified = getLastVerified(Fields, dateFormat);
+    if (verified !== null && !row.Line.includes(verified)) {
+      issues.push({ file: index, message: `Registry row \`${name}\` is out of date: its gotchas.md was last verified ${verified}; re-run \`/xnd:kb-update\``, level: "warning", rule: "house", immutable: false });
     }
   }
 }
@@ -1462,6 +1531,7 @@ async function verifyBundle(projectRoot, configuration, showTrust = false, stric
   const allMarkdown = listMarkdown(projectRoot, configuration, "bundle", ignoreList.Patterns).Files.filter((file) => file.toLowerCase().endsWith(".md"));
   const siblings = Map.groupBy(allMarkdown, (file) => dirname2(file));
   const conceptCount = { value: 0 };
+  const concepts = [];
   const tiers = { "human-reviewed": 0, "machine-confirmed": 0, unverified: 0 };
   for (const relFile of allMarkdown) {
     const filepath = join4(projectRoot, relFile);
@@ -1486,6 +1556,8 @@ async function verifyBundle(projectRoot, configuration, showTrust = false, stric
         issues.push({ file: relFile, message: `type \`${getText(fields["type"])}\` is not in \`vocabulary.types\``, level: "warning", rule: "house", immutable });
       }
       if (fields) {
+        if (!immutable && !vendored)
+          concepts.push({ File: relFile, Fields: fields });
         if (!getText(fields["description"])) {
           issues.push({ file: relFile, message: "frontmatter has no `description` (index generation needs it)", level: "warning", rule: "house", immutable });
         }
@@ -1536,6 +1608,8 @@ async function verifyBundle(projectRoot, configuration, showTrust = false, stric
     }
   }
   checkBasePromptDrift(projectRoot, config, issues);
+  checkWorkflowList(projectRoot, config, concepts, getMetadataDir(configuration), issues);
+  checkRegistry(projectRoot, config, concepts, getMetadataDir(configuration), issues);
   const isSuppressed = (issue) => issue.immutable && issue.rule === "house";
   const suppressed = issues.filter(isSuppressed);
   const reported = strict ? issues : issues.filter((issue) => !isSuppressed(issue));

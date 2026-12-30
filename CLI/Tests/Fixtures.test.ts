@@ -94,6 +94,22 @@ describe('kb verify', () =>
         expect(runKB(makeRepository('Drift'), [ 'verify' ])).toMatchSnapshot()
     })
 
+    test('generated lists: a workflow missing from the base prompt, registry rows missing or out of date', () =>
+    {
+        expect(runKB(makeRepository('Lists'), [ 'verify' ])).toMatchSnapshot()
+    })
+
+    test('generated lists that do not exist at all', () =>
+    {
+        const Repository = makeRepository('Lists')
+        for (const [ File, Heading ] of [ [ 'Notes/Knowledge Base/Base Prompt.md', '# Workflows' ], [ 'Notes/_External_/index.md', '# Registry' ] ])
+        {
+            const Content = readFileSync(join(Repository, File), 'utf-8')
+            writeFileSync(join(Repository, File), Content.slice(0, Content.indexOf(Heading)))
+        }
+        expect(runKB(Repository, [ 'verify' ])).toMatchSnapshot()
+    })
+
     test('a bundle outside Notes/, root taken from where its configuration lives', () =>
     {
         expect(runKB(makeRepository('Elsewhere'), [ 'verify', '--strict' ])).toMatchSnapshot()

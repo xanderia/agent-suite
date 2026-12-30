@@ -31,6 +31,8 @@ It is written for your agent as much as for you. It ships inside the plugin, so 
 
 | ID | | What | Fix by |
 | :--- | :--- | :--- | :--- |
+| [1.6.0-A](#160-a--workflows-the-session-does-not-know) | 🟠 | Workflows the session does not know | `kb-update`, from this file |
+| [1.6.0-B](#160-b--external-kb-registry-missing-or-out-of-date) | 🟠 | External-KB registry missing or out of date | `kb-update`, from this file |
 | [1.5.0-A](#150-a--records-dated-in-the-future) | 🟠 | Records dated in the future | `kb-update`, from this file |
 | [1.4.0-A](#140-a--formatting-restated-outside-the-configuration) | 🟠 | Formatting restated outside the configuration | `kb-update`, from this file |
 | [1.3.0-A](#130-a--a-commit-confirmation-that-could-not-be-turned-off) | 🟢 | A commit confirmation that could not be turned off | you |
@@ -70,6 +72,26 @@ Paths below use `{Metadata_Dir}` for `layout.metadata_dir`, read from `Configura
 
 
 ---
+
+
+
+## 1.6.0
+
+### 1.6.0-A · Workflows the session does not know
+
+🟠 Up to 1.5.x the base prompt did not say which workflows the project has. Agents told only that a workflows folder exists did not open it when asked for something a workflow covered, and improvised instead. From 1.6.0 the base prompt carries a generated `Workflows` list, and the anchor in the instruction file points to it.
+
+- **Detect.** `{Metadata_Dir}/_Workflows_/` (or `_Workflows/`) holds a workflow besides `layout.review_prompt`, and the base prompt has no `Workflows` section or its section does not link that workflow; or the anchor section does not mention the list; or an instruction file `@`-imports a path through `_Workflows_/`, which loads nothing ([0.9.0-A](#090-a--the-base-prompt-never-loads)). `xnd kb verify` reports the first two cases.
+- **Fix.** `kb-update`, from this file: write the section as [The workflow list](skills/kb-update/SKILL.md#the-workflow-list) describes, and add the anchor's sentence from [Install step 8](skills/kb-update/SKILL.md#8-write-the-install-artifacts). A dead import, or a hand-kept list of workflows in the instruction file outside the anchor, is removed only after the human approves the exact edit (hard rule 7). Workflows kept in another folder are not found: tell the human (you).
+- **Verify.** `xnd kb verify` reports no workflow finding. In a fresh session, `/xnd:kb-check-setup` Check 9 is ✅.
+
+### 1.6.0-B · External-KB registry missing or out of date
+
+🟠 `kb-update` has generated the registry since 0.4.0, but its shape was written down nowhere, and nothing noticed when it was missing or old: a KB added between two runs had no row, and a new version stayed unlisted. From 1.6.0 the shape is fixed, `xnd kb verify` compares the table with each KB, and `/xnd:kb-check-setup` looks for it.
+
+- **Detect.** Run `xnd kb verify`: findings naming the `Registry`. Without Bun: `{Metadata_Dir}/_External_/index.md` has no `Registry` section, a KB with a `gotchas.md` has no row, or a row's version or date differs from that file's front matter.
+- **Fix.** `kb-update`, from this file: regenerate the section in [The registry's shape](skills/kb-update/SKILL.md#the-registrys-shape), whatever the scope of the run. It copies front matter, so it fetches nothing. Under *Adding a knowledge base* in the base prompt, add the rule that a new KB gets its row in the same change. A KB without `upstream:` gets a row with `—` and is [0.4.0-A](#040-a--external-kbs-without-upstream-metadata).
+- **Verify.** `xnd kb verify` reports no `Registry` finding, and `/xnd:kb-check-setup` Check 10 is ✅.
 
 
 

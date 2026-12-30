@@ -14,8 +14,8 @@ Point it at a codebase, a vocabulary trainer, a research archive or a book manus
 | :--- | :--- |
 | **`/xnd:kb-*`** — your knowledge base | |
 | `/xnd:kb-version` | Tells you which plugin version this session runs and where it's loaded from, plus your knowledge base's OKF spec version. Instant and read-only |
-| `/xnd:kb-check-setup` | Checks that your setup actually works: which instruction file holds it, whether your agent loads it, and whether the rules really reached the session. **Read-only**: it changes nothing and fetches nothing, and tells you what would fix each problem |
-| `/xnd:kb-update` | Sets up a knowledge base, or keeps an existing one healthy — tracks changes to the OKF spec, migrates your files to match **and updates its own instructions to match too**, re-verifies your third-party reference docs against upstream, splits files that grew too big, sharpens summaries, and regenerates every index |
+| `/xnd:kb-check-setup` | Checks that your setup actually works: which instruction file holds it, whether your agent loads it, whether the rules really reached the session, and whether your workflows and reference docs are listed where your agent finds them. **Read-only**: it changes nothing and fetches nothing, and tells you what would fix each problem |
+| `/xnd:kb-update` | Sets up a knowledge base, or keeps an existing one healthy — tracks changes to the OKF spec, migrates your files to match **and updates its own instructions to match too**, re-verifies your third-party reference docs against upstream, splits files that grew too big, sharpens summaries, lists your workflows where every session sees them, and regenerates every index |
 | | |
 | **`/xnd:project-*`** — your whole project | |
 | `/xnd:project-review` | Reads your whole project — documentation *and* substance — cross-references the two, and writes a dated report: what's strong, what drifted, what to do next |
@@ -28,7 +28,7 @@ Skills are grouped by namespace, so `/xnd:` plus a prefix tells you what a skill
 
 The plugin also brings a small CLI, `xnd`, which your agent can call by name once the plugin is enabled. It needs [Bun](https://bun.com) 1.2.21 or later:
 
-- **`xnd kb verify`** lints the knowledge base: frontmatter, types, index coverage, links, `log.md` headings, stale dates, records dated in the future, and whether the generated rules file still matches your configuration. The skills use it as the verifier.
+- **`xnd kb verify`** lints the knowledge base: frontmatter, types, index coverage, links, `log.md` headings, stale dates, records dated in the future, whether the generated rules file still matches your configuration and lists every workflow, and whether the registry of your reference docs is complete. The skills use it as the verifier.
 - **`xnd kb format`** formats Markdown by the `formatting` rules in your configuration: unwrapped prose, heading tree and spacing, dates in your format. After every Markdown edit, a hook runs it on the edited file. Every rule is off until you turn it on, so a project that sets nothing has nothing changed. The rules live only in your configuration: the base prompt names none of them, so changing one never leaves a stale copy behind (1.4.0).
 
 

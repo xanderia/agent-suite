@@ -177,7 +177,7 @@ The suite ships one: `xnd kb verify`, in the plugin's `bin/`, which Claude Code 
 - `{Metadata_Dir}/_Plans_/_ReviewReports_` — output of `/xnd:project-review`
 - `{Metadata_Dir}/_Plans_/_Archive_` — superseded plans
 - `{Metadata_Dir}/Knowledge Base` — named per `naming.folders` (`knowledge-base`, `KnowledgeBase`, …); holds the base prompt `{Instructions_File}` imports. **Never inside a `_Name_` marker directory** — an `@` import cannot pass through one; see [Anchor constraints](#anchor-constraints)
-- `{Metadata_Dir}/_Workflows_` — holds `Review Prompt.md`, which is read on demand, never imported
+- `{Metadata_Dir}/_Workflows_` — the project's workflows (repeatable procedures), which the base prompt lists ([The workflow list](#the-workflow-list)), and `Review Prompt.md`, which is read on demand, never imported
 - `{Metadata_Dir}/_Configuration_` — holds `Configuration.yaml`; **not optional**, the rest of the skill reads it
 
 Each created folder gets an `index.md`.
@@ -189,7 +189,7 @@ Each created folder gets an `index.md`.
 
    > **Formatting** is configured in `Configuration.yaml` and applied by `xnd kb format`, which the plugin's hook runs on every Markdown file an agent edits. Run it by hand only with explicit paths: without them it formats every Markdown file in its scope, by default the whole repository.
 
-   and this rule:
+   the generated `## Workflows` section ([The workflow list](#the-workflow-list)), and this rule:
 
    > **Adding a knowledge base.** When asked to add a KB, ask **two** questions before writing anything, each with one option pre-marked `(recommended)`:
    >
@@ -199,6 +199,8 @@ Each created folder gets an `index.md`.
    > **An external KB describes upstream only.** Never write the project's own installed, pinned or deployed version into it. Keeping such a number true costs a KB edit on every upgrade, and nothing prompts that edit. Report a disagreement between the project's version sources to the human instead. The documented version, upstream markers like `[1.4]`, and dated `log.md` entries are fine.
    >
    > **Each gotcha is a numbered heading** (`## 1. Title`, one level below its section) followed by its explanation as paragraphs, never a list item with a bold title (`1. **Title.** …`). Headings give every gotcha an anchor, keep long explanations readable, and pass the `bold_titles` rule. Bold stays for short `- **Key**: value` labels.
+   >
+   > **Register it in the same change.** Add the KB's row to the `Registry` table in `{Metadata_Dir}/_External_/index.md`, copied from its `gotchas.md` front matter. `/xnd:kb-update` regenerates the table, but until it next runs, a KB without a row is missing from it.
 
 3. **The anchor** in `{Instructions_File}` — a short section, nothing more:
 
@@ -209,7 +211,8 @@ Each created folder gets an `index.md`.
 
    The operating instructions for the `{Metadata_Dir}/` bundle live in
    [{base prompt filename}]({layout.base_prompt, spaces as %20}) — read it before working in the
-   bundle. Claude Code imports it here:
+   bundle. It also lists the project's workflows: before a task, check whether one covers it.
+   Claude Code imports it here:
 
    @{layout.base_prompt, spaces escaped as "\ "}
    ```
@@ -240,11 +243,12 @@ Runs first on every maintain run. It is cheap, and everything after it assumes t
 4. **Migrate inline → anchored.** Move the section body verbatim into `layout.base_prompt`; add frontmatter (a `type` from `vocabulary.types`, a `description`, `generated`); **rebase every relative link in the moved text** — the content moved down into the bundle, so every link that resolved from the repo root needs one `../` per level (`Notes/x.md` becomes `../x.md` from `Notes/Knowledge Base/`); list it in its directory's `index.md`; then replace the `{Instructions_File}` section with the anchor. Report the migration — it rewrites a file the human owns.
 5. **Migrate an unloadable base prompt.** If `layout.base_prompt` contains a `_Name_` segment — any path segment wrapped in `_` or `*`, such as the `{Metadata_Dir}/_Workflows_/knowledge-base/` that v0.3.0–v0.8.0 installed by default — the import has **never loaded** ([Anchor constraints](#anchor-constraints)). `git mv` the base prompt and its `index.md` to `{Metadata_Dir}/Knowledge Base/`, cased per `naming.folders`, keeping the filename; rebase its relative links; update `layout.base_prompt`, the anchor's link and import, and every index that listed the old path; drop any `naming.reserved` / `reserved_folders` entry that existed only to exempt the old path. Report it first and plainly — the human has been missing these rules in every session since install.
 6. **Migrate frontmatter config → `Configuration.yaml`.** A bundle whose root `index.md` still carries `okf_*` keys beyond `okf_version` predates the central config file. Move every producer-defined key into `{Metadata_Dir}/_Configuration_/Configuration.yaml` under its new group (`spec`, `layout`, `naming`, `vocabulary`, `zones`), **leave `okf_version` where it is** (OKF §12), scaffold `_Configuration_/index.md`, and report the migration. Never leave a key in both places.
-7. **Repair the anchor** if it drifted: heading, marker comment, the sentence with its link (spaces as `%20`), the import line (spaces escaped as `\ `), and the import target actually existing.
+7. **Repair the anchor** if it drifted: heading, marker comment, the sentence with its link (spaces as `%20`), the sentence naming the workflow list (1.6.0), the import line (spaces escaped as `\ `), and the import target actually existing.
 8. **Regenerate the base prompt from the config.** This is the step that makes hand-editing `Configuration.yaml` safe, so treat it as mechanical rather than a judgement call:
 
    - The base prompt's `## Bundle Configuration` table is **generated**. Render it fresh from the config, quoting every value **verbatim in a code span** — `` `title-case` ``, not "Title Case with spaces". A prose paraphrase cannot be checked, and an uncheckable claim drifts.
    - Every other derived fact in the base prompt — immutable zones, the type vocabulary, the verifier command, naming rules, the paths in `layout` — is regenerated the same way.
+   - The base prompt's `## Workflows` section is **generated** too, from the workflows folder: [The workflow list](#the-workflow-list).
    - **`formatting.*` stays out**, of the table and of the prose: the formatter reads those keys itself ([4. Prose wrapping](#4-prose-wrapping)). The base prompt carries only the one formatting line from [Install step 8](#8-write-the-install-artifacts), which names no value. A row or a passage that restates a `formatting` rule the hook enforces, or any `formatting` value, is removed; `Configuration.yaml` is left as it is. The same restatements in `AGENTS.md` or `CLAUDE.md`, outside the anchor section, are removed too, after the human approves the exact edits (hard rule 7). [1.4.0-A](../../Update%20Migration.md#140-a--formatting-restated-outside-the-configuration) says what counts.
    - **Compare by re-rendering, not by checksum.** A stored hash would be a second source of truth about the same fact, and would go stale exactly when it matters. Render, diff, rewrite on mismatch.
 
@@ -267,12 +271,32 @@ Runs first on every maintain run. It is cheap, and everything after it assumes t
 
    Report it in Phase 7 as one line either way, including when versions match. Treat every failure — offline, rate-limited, moved repository, absent `repository` field — as **skip and stay silent**. A version check is a convenience; it must never block a maintenance run or spend a second attempt.
 
+#### The workflow list
+
+A workflow is a repeatable procedure the project wrote down in `{Metadata_Dir}/_Workflows_/`. An agent that is only told the folder exists does not look into it when a matching task comes up, so the base prompt, which every session loads, names each one (1.6.0).
+
+```markdown
+## Workflows
+
+Written procedures for recurring tasks. **Before starting a task, check this list; if one covers it, read that file first and follow it.** Generated by `/xnd:kb-update` from [_Workflows_/](../_Workflows_/index.md); a new, renamed or retired workflow changes this list in the same change.
+
+- [Release a Version](../_Workflows_/Release%20a%20Version.md): publishing, tagging or promoting a build
+```
+
+- **One line per workflow**: its title, linked, then **when** it applies, in the words a person would use to ask for the task, not a summary of its steps. At most about 20 words: every session pays for them. Take them from the workflow's `description` and its opening lines.
+- **Every active workflow** in the folder, at any depth. Not `index.md` and `log.md`, not `layout.review_prompt` (a contract `/xnd:project-review` reads by its path), not a `status: deprecated` one, nothing in `zones.immutable`.
+- **Keep a line that is still true** word for word; rewrite only what changed, so the diff shows real changes.
+- **Never `@`-import `_Workflows_/index.md` instead.** The path holds a `_Name_` segment, so it loads nothing, silently ([Anchor constraints](#anchor-constraints), rule 2). The index is also longer than a list for every session should be.
+- **No workflows** → no section.
+
+`xnd kb verify` warns about a missing section and about every workflow the section does not link.
+
 #### Anchor constraints
 
 Five rules, each with a failure mode worth naming. Every one of them fails **silently** — a broken import loads nothing and says nothing — which is why [Phase 0](#phase-0--verify-the-installation) step 2 checks the result rather than trusting the line.
 
 1. **Escape every space with a backslash.** `@Notes/Knowledge\ Base/Base\ Prompt.md` imports the file. Unescaped, the path ends at the first space; wrapped in quotes, nothing is imported at all. `layout.base_prompt` stores the real, unescaped path — escape only when writing the import line, and write spaces as `%20` in the markdown link beside it. The project's naming convention applies to these names like any other; there is no kebab-case exception.
-2. **No `_Name_` segment in the path — and no escape for it.** The import parser reads the line as Markdown, so `/_Workflows_/` becomes emphasis and the path splits: `@Notes/_Workflows_/x.md` imports nothing, and so do `\_Workflows\_` and `<…>`. The same holds for any segment wrapped in `_` or `*`. Intraword underscores (`snake_case`) are fine. Verified 2026.10.05 against Claude Code 2.1.289 with isolated probes. This is why the base prompt lives in `{Metadata_Dir}/Knowledge Base/` and never under a marker directory such as `_Workflows_/`.
+2. **No `_Name_` segment in the path — and no escape for it.** The import parser reads the line as Markdown, so `/_Workflows_/` becomes emphasis and the path splits: `@Notes/_Workflows_/x.md` imports nothing, and so do `\_Workflows\_` and `<…>`. The same holds for any segment wrapped in `_` or `*`. Intraword underscores (`snake_case`) are fine. Verified 2026.10.05 against Claude Code 2.1.289 with isolated probes, and again 2026.12.30 against 2.1.358, also from inside an HTML block and from an imported file. This is why the base prompt lives in `{Metadata_Dir}/Knowledge Base/` and never under a marker directory such as `_Workflows_/`.
 3. **The import line is the marker.** HTML comments are stripped from context, so a comment-only marker is invisible to an agent that has not read the file from disk. Keep the comment for humans reading the file; rely on the import line for everything else.
 4. **Externalizing does not save context.** An imported file is expanded into the context window at launch exactly as if it had been pasted inline. The reason to do this is **atomicity** — the skill owns a whole file it can regenerate, instead of surgically rewriting the human's most important file — not token savings. Keep the base prompt short on its own merits; if the goal is a smaller context, *cut* content, do not move it.
 5. **Imports resolve relative to the file containing them** and nest at most four hops. A `CLAUDE.md` holding only `@AGENTS.md` spends one of them. Do not chain base prompts.
@@ -357,10 +381,11 @@ For **every** external KB the project has — enumerate `{Metadata_Dir}/_Externa
 ### Phase 6 — Regenerate
 
 1. Rebuild every in-scope `index.md` from directory contents + frontmatter descriptions. Order most-important-first within sections (overviews and gotchas first), not alphabetical.
-2. **Regenerate the external-KB registry** in `{Metadata_Dir}/_External_/index.md` from each KB's `gotchas.md` frontmatter — product, pinned version, and the most recent `verified.at`. Derive shape from the directory tree rather than reading it from anywhere. Never carry a version string forward by hand; if a KB has no `upstream` key yet, say so in the table rather than guessing.
-3. Append `log.md` entries — bundle root always, per-KB where touched. Newest first, `## <date>` headings in the project's date format, bold leading verb (`**Update**`, `**Creation**`, `**Deprecation**`, `**Verification**`).
-4. Refresh `generated.at` on every file whose *content* you changed; set `generated.by` to your actor id where you rewrote content.
-5. Re-run `verifier` — it must exit with zero errors before you finish.
+2. **Regenerate the external-KB registry** in `{Metadata_Dir}/_External_/index.md` from each KB's `gotchas.md` frontmatter, in the shape of [The registry's shape](#the-registrys-shape). Never carry a version string forward by hand. Every scope that touches an external KB does this, `<kb-name>` included.
+3. **Refresh the [workflow list](#the-workflow-list)** in the base prompt if this run added, renamed, archived or re-described a workflow.
+4. Append `log.md` entries — bundle root always, per-KB where touched. Newest first, `## <date>` headings in the project's date format, bold leading verb (`**Update**`, `**Creation**`, `**Deprecation**`, `**Verification**`).
+5. Refresh `generated.at` on every file whose *content* you changed; set `generated.by` to your actor id where you rewrote content.
+6. Re-run `verifier` — it must exit with zero errors before you finish.
 
 ### Phase 7 — Report
 
@@ -440,6 +465,29 @@ A registry of *what exists, at what version, last checked when* is genuinely use
 This is not hypothetical. The XANDERIA bundle's `_External_/index.md` described its OKF KB as *"Open Knowledge Format v0.1"* for **five weeks** after the bundle moved to v0.2 — while the KB's own files, its `log.md` and the bundle config all said v0.2 correctly. The single authored copy was the only thing that was wrong, and no check could have caught it.
 
 So: **truth per-KB in frontmatter; the central table is a generated cache with a known generator; shape is computed on demand.** The direction of flow is always per-KB → central, never the reverse.
+
+#### The registry's shape
+
+The same in every project with at least one external KB, which is every project: Phase 1 vendors the OKF spec as one. It stands at the end of `{Metadata_Dir}/_External_/index.md`, below the authored list of what each KB is for:
+
+```markdown
+## Registry
+
+> **Generated by `/xnd:kb-update` from each KB's `gotchas.md` frontmatter (`upstream:`, `verified:`) — do not edit by hand.** A version string belongs in the KB's own `gotchas.md`, never in the list above. Regenerated {date}.
+
+| KB | Shape | Product | Documented version | Kind | Last verified |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ky](ky/index.md) | simple | ky | `2.0.2` | semver | 2026.08.26 |
+| [Stripe/Tax](Stripe/Tax/index.md) | complex | stripe-api | `2026-06-24.dahlia` | date | — |
+```
+
+- **One row per `gotchas.md`**, so each sub-KB of a complex KB has its own. *KB* is its path below `_External_/`, linked to its `index.md`. Sorted by that path.
+- **Shape** comes from the directory tree: `complex` for a sub-KB, `simple` for a KB without any.
+- **Product, version and kind** are `upstream` verbatim, the version in a code span. No `upstream` yet → `—` in all three, never a guess.
+- **Last verified** is the date of the newest `verified` entry, in `naming.dates`; `—` when there is none.
+- Files in `zones.immutable` and `zones.vendored` get no row.
+
+Creating a KB, or stamping a new version or verification outside a full run, adds or updates its row in the same change. `xnd kb verify` warns about a missing section, a missing row, and a row whose version or date is not what `gotchas.md` says.
 
 
 

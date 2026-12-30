@@ -1,0 +1,16 @@
+layout:
+    root:                   "Notes"
+    metadata_dir:           "Notes"
+    base_prompt:            "Notes/Knowledge Base/Base Prompt.md"
+    review_prompt:          "Notes/_Workflows_/Review Prompt.md"
+
+naming:
+    dates:                  "YYYY.MM.DD"
+
+vocabulary:
+    types:
+        - Fixture-Concept
+
+zones:
+    immutable:
+        - "**/_Archive_/**"

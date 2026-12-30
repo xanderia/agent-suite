@@ -4,10 +4,10 @@
  */
 
 import chalk from 'chalk'
-import { readdirSync, readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync } from 'fs'
 import { dirname, join, posix, resolve } from 'path'
 
-import { type Configuration, getList, getZoneGlobs } from '../Config.ts'
+import { type Configuration, getList, getMetadataDir, getZoneGlobs } from '../Config.ts'
 import { listMarkdown, readIgnoreList } from '../Files.ts'
 import { readFormatConfig } from './Format.ts'
 
@@ -28,7 +28,8 @@ function getChalk()
  * frontmatter families (`sources`, `generated`, `verified`, `status`, `stale_after`) — all of which
  * are non-errors when absent. Front matter is parsed as YAML, so a quoted value reads like a bare one.
  * `xnd kb verify --trust` reports the derived trust-tier distribution, a past `stale_after`
- * date raises a warning, and any other timestamp in the future an error (1.5.0).
+ * date raises a warning, and any other timestamp in the future an error (1.5.0). The two lists /xnd:kb-update
+ * generates are checked against their source: the base prompt's workflows and the external-KB registry (1.6.0).
  *
  * Files come from the shared listing (Files.ts): `.md` under `layout.root`, minus the hard floor and the
  * ignore strategy. Files in `zones.vendored` (upstream documentation kept in upstream's form) get their
@@ -257,6 +258,18 @@ function isImmutablePath(relPath: string, globs: Bun.Glob[]): boolean
 
 
 /**
+ * The section under the `#` or `##` heading `title` (the Markdown formatter promotes headings), up to the
+ * next heading of either level. Null when there is none.
+ */
+function getSection(content: string, title: string): string | null
+{
+    return content.match(new RegExp(`^#{1,2} ${title}$[\\s\\S]*?(?=^#{1,2} |(?![\\s\\S]))`, 'm'))?.[0] ?? null
+}
+
+
+
+
+/**
  * The base prompt is imported into `CLAUDE.md` and expanded into context at launch, so a stale copy
  * silently teaches every session the wrong rules — a failure that is invisible precisely because it
  * still reads like instruction. Editing `Configuration.yaml` by hand is expected and encouraged, so
@@ -285,7 +298,7 @@ function checkBasePromptDrift(projectRoot: string, config: BundleConfig, issues:
         return
     }
 
-    const section = content.match(/^#{1,2} Bundle Configuration$[\s\S]*?(?=^#{1,2} |(?![\s\S]))/m)?.[0]           // `#` or `##`: the Markdown formatter promotes headings
+    const section = getSection(content, 'Bundle Configuration')
     if (!section)
     {
         issues.push({ file: config.BasePrompt, message: 'base prompt has no `Bundle Configuration` section (`#` or `##`) to check against Configuration.yaml', level: 'warning', rule: 'house', immutable: false })
@@ -309,6 +322,134 @@ function checkBasePromptDrift(projectRoot: string, config: BundleConfig, issues:
         if (!section.includes(`\`${value}\``))                                                     // quoted in a code span: a bare `never` would match prose
         {
             issues.push({ file: config.BasePrompt, message: `out of date with Configuration.yaml — \`${key}\` is \`${value}\`, which the Bundle Configuration table does not quote; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+        }
+    }
+}
+
+
+
+
+/**
+ * What the two list checks need to know about a concept, collected while the bundle is walked.
+ */
+type Concept =
+{
+    File:                                                   string                             // repository-relative
+    Fields:                                                 Record<string, unknown>
+}
+
+
+
+/**
+ * The concepts in one of the metadata directory's marker folders, at any depth: `_Workflows_/`, or `_Workflows/`
+ * as some projects write it. Without the leading underscore a folder is the project's own content.
+ */
+function getMarkerConcepts(concepts: Concept[], metadataDir: string, name: string): Concept[]
+{
+    const prefix = metadataDir === '' ? '' : `${metadataDir}/`
+    const pattern = new RegExp(`^_${name}_?/`, 'i')
+    return concepts.filter(({ File }) => File.startsWith(prefix) && pattern.test(File.slice(prefix.length)))
+}
+
+
+
+/**
+ * An agent told only that a workflows folder exists does not look into it when a matching task comes up, so
+ * the base prompt lists every workflow (1.6.0). The review contract is not one: `/xnd:project-review` reads
+ * it by its path. Neither is a deprecated workflow.
+ */
+function checkWorkflowList(projectRoot: string, config: BundleConfig, concepts: Concept[], metadataDir: string, issues: VerifyIssue[]): void
+{
+    const reviewPrompt = config.Raw['layout']?.['review_prompt']
+    const workflows = getMarkerConcepts(concepts, metadataDir, 'workflows').filter(({ File, Fields }) => File !== reviewPrompt && getText(Fields['status']) !== 'deprecated')
+    if (!config.BasePrompt || workflows.length === 0) return
+
+    const path = join(projectRoot, config.BasePrompt)
+    if (!existsSync(path)) return                                                         // reported by checkBasePromptDrift
+
+    const section = getSection(readFileSync(path, 'utf-8'), 'Workflows')
+    if (!section)
+    {
+        issues.push({ file: config.BasePrompt, message: `base prompt has no \`Workflows\` section (\`#\` or \`##\`), so sessions do not know the project's ${workflows.length} workflow(s); re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+        return
+    }
+
+    const linked = getLinkedPaths(dirname(path), section)
+    for (const { File } of workflows)
+    {
+        if (!linked.has(join(projectRoot, File)))
+        {
+            issues.push({ file: config.BasePrompt, message: `workflow not listed under \`Workflows\`: ${File}; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+        }
+    }
+}
+
+
+
+/**
+ * The date of the newest `verified` entry as written, in the format of `naming.dates`. Null without one.
+ */
+function getLastVerified(fields: Record<string, unknown>, dateFormat: string): string | null
+{
+    const entries = (Array.isArray(fields['verified']) ? fields['verified'] : [ fields['verified'] ]) as (Record<string, unknown> | null | undefined)[]
+    const newest = entries
+        .map((entry) => entry?.['at'])
+        .filter((at) => at !== undefined && at !== null)
+        .map((at) => at instanceof Date ? at.toISOString() : String(at))
+        .filter((at) => !Number.isNaN(Date.parse(at)))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))
+        .at(-1)
+    if (newest === undefined) return null
+
+    const [ year, month, day ] = newest.slice(0, 10).split('-')
+    return dateFormat.replace('YYYY', year).replace('MM', month).replace('DD', day)
+}
+
+
+
+/**
+ * The `Registry` table in the external KBs' `index.md` is a cache of each KB's `gotchas.md` front matter
+ * (1.6.0): one row per KB, quoting its `upstream.version` in a code span and the date it was last verified.
+ * Like the base-prompt check, a literal test: a row that does not hold the value is out of date.
+ */
+function checkRegistry(projectRoot: string, config: BundleConfig, concepts: Concept[], metadataDir: string, issues: VerifyIssue[]): void
+{
+    const heads = getMarkerConcepts(concepts, metadataDir, 'external').filter(({ File }) => posix.basename(File) === 'gotchas.md')
+    if (heads.length === 0) return
+
+    const folder = heads[0].File.split('/').slice(0, metadataDir === '' ? 1 : metadataDir.split('/').length + 1).join('/')
+    const index = posix.join(folder, 'index.md')
+    const path = join(projectRoot, index)
+    const section = existsSync(path) ? getSection(readFileSync(path, 'utf-8'), 'Registry') : null
+    if (!section)
+    {
+        issues.push({ file: index, message: `no \`Registry\` section (\`#\` or \`##\`) listing the ${heads.length} external KB(s) with their documented versions; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+        return
+    }
+
+    const dateFormat = typeof config.Raw['naming']?.['dates'] === 'string' ? config.Raw['naming']['dates'] : 'YYYY-MM-DD'
+    const rows = section.split('\n').filter((line) => line.startsWith('|')).map((line) => ({ Line: line, Linked: getLinkedPaths(dirname(path), line) }))
+    for (const { File, Fields } of heads)
+    {
+        const kb = posix.dirname(File)
+        const name = posix.relative(folder, kb)
+        const row = rows.find(({ Linked }) => [ kb, `${kb}/index.md`, File ].some((target) => Linked.has(join(projectRoot, target))))
+        if (!row)
+        {
+            issues.push({ file: index, message: `external KB not in the Registry: ${name}; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+            continue
+        }
+
+        const version = (Fields['upstream'] as Record<string, unknown> | null | undefined)?.['version']
+        if (version !== undefined && version !== null && !row.Line.includes(`\`${String(version)}\``))
+        {
+            issues.push({ file: index, message: `Registry row \`${name}\` is out of date: its gotchas.md documents version \`${String(version)}\`; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
+        }
+
+        const verified = getLastVerified(Fields, dateFormat)
+        if (verified !== null && !row.Line.includes(verified))
+        {
+            issues.push({ file: index, message: `Registry row \`${name}\` is out of date: its gotchas.md was last verified ${verified}; re-run \`/xnd:kb-update\``, level: 'warning', rule: 'house', immutable: false })
         }
     }
 }
@@ -398,6 +539,7 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
     const allMarkdown = listMarkdown(projectRoot, configuration, 'bundle', ignoreList.Patterns).Files.filter((file) => file.toLowerCase().endsWith('.md'))
     const siblings = Map.groupBy(allMarkdown, (file) => dirname(file))
     const conceptCount = { value: 0 }
+    const concepts: Concept[] = []                                                       // neither immutable nor vendored
     const tiers = { 'human-reviewed': 0, 'machine-confirmed': 0, 'unverified': 0 }       // v0.2 trust distribution
 
     for (const relFile of allMarkdown)
@@ -436,6 +578,8 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
 
             if (fields)
             {
+                if (!immutable && !vendored) concepts.push({ File: relFile, Fields: fields })
+
                 if (!getText(fields['description']))
                 {
                     issues.push({ file: relFile, message: 'frontmatter has no `description` (index generation needs it)', level: 'warning', rule: 'house', immutable })
@@ -517,6 +661,8 @@ export async function verifyBundle(projectRoot: string, configuration: Configura
     }
 
     checkBasePromptDrift(projectRoot, config, issues)                                    // bundle-level, once — not per file
+    checkWorkflowList(projectRoot, config, concepts, getMetadataDir(configuration), issues)
+    checkRegistry(projectRoot, config, concepts, getMetadataDir(configuration), issues)
 
     // A house-rule finding inside an immutable zone cannot be acted on without violating the zone,
     // so reporting it is not feedback — it is noise that teaches the reader to ignore the linter.

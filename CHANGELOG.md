@@ -4,6 +4,22 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.6.0 — 2026.12.30
+
+**Every session knows the project's workflows, and the external-KB registry is the same everywhere.**
+
+Asked for after several sessions were told about a workflows folder and still did not use the workflow that covered their task.
+
+- **`/xnd:kb-update` writes a `Workflows` list into the base prompt**: one line per workflow, linked, saying when it applies. The base prompt is loaded in every session, so an agent no longer has to think of opening the folder. The anchor in `AGENTS.md` or `CLAUDE.md` gained a sentence pointing to the list, for agents that do not expand `@` imports.
+- **Not an `@` import of `_Workflows_/index.md`**, the obvious shorter way: a path with a `_Name_` segment loads nothing, silently. Probed again on Claude Code 2.1.358, plain, escaped, inside an HTML block and from an imported file: none load, while the same file in a folder named `Workflows/` does.
+- **The registry in `_External_/index.md` has a written shape**: heading, banner, columns, where each value comes from. `kb-update` had generated it since 0.4.0 without one. A new KB now gets its row in the same change, not on the next run.
+- **`xnd kb verify` checks both lists** (warnings): a missing `Workflows` or `Registry` section, a workflow the list does not link, a KB without a row, and a row whose version or verification date is not what the KB's `gotchas.md` says. On its first run it found three KBs missing from the home project's registry.
+- **`/xnd:kb-check-setup`** gained Check 9 (the workflow list) and Check 10 (the registry), and reports a dead import of the workflows folder.
+
+Migration: [1.6.0-A](plugins/xnd/Update%20Migration.md#160-a--workflows-the-session-does-not-know) and [1.6.0-B](plugins/xnd/Update%20Migration.md#160-b--external-kb-registry-missing-or-out-of-date).
+
+
+
 ## 1.5.0 — 2026.12.14
 
 **`xnd kb verify` reports a record dated in the future.**
