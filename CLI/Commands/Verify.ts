@@ -162,6 +162,34 @@ function getRecordedTimestamps(fields: Record<string, unknown>): [ string, unkno
 
 
 
+/** An inline link's parentheses: an optional `<…>` destination (any parentheses), then text with one paren level, e.g. "Definition (Server)". */
+const InlineLinkPattern = /\]\(\s*((?:<[^<>\n]*>)?(?:[^()]|\([^()]*\))*)\)/g
+
+
+
+/**
+ * The relative path a link points to: `<…>`, title and anchor removed, percent-decoded.
+ * Empty for a URL and for a pure anchor.
+ */
+function getLinkPath(raw: string): string
+{
+    const bracketed = /^<([^<>\n]*)>/.exec(raw.trim())                                         // the brackets end the path, whatever it contains
+    const target = bracketed ? bracketed[1].trim() : raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^()]*\))$/, '')
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return ''
+
+    const path = target.split('#')[0]
+    try
+    {
+        return decodeURIComponent(path)
+    }
+    catch
+    {
+        return path                                                                         // malformed escape: the raw path
+    }
+}
+
+
+
 /**
  * Every file an index links to, as absolute paths: inline links and reference definitions, percent-decoded
  * and resolved against the index's folder. Matching paths rather than names is what makes `%28` and `(` agree.
@@ -170,25 +198,14 @@ function getLinkedPaths(fromDir: string, body: string): Set<string>
 {
     const withoutCode = body.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '')
     const targets = [
-        ...[ ...withoutCode.matchAll(/\]\(((?:[^()]|\([^()]*\))+)\)/g) ].map((match) => match[1]),
-        ...[ ...withoutCode.matchAll(/^\s*\[[^\]]+\]:\s*(\S+)/gm) ].map((match) => match[1]),
+        ...[ ...withoutCode.matchAll(InlineLinkPattern) ].map((match) => match[1]),
+        ...[ ...withoutCode.matchAll(/^\s*\[[^\]]+\]:\s*(<[^<>\n]*>|\S+)/gm) ].map((match) => match[1]),
     ]
     const linked = new Set<string>()
 
     for (const raw of targets)
     {
-        let target = raw.trim().replace(/^<(.*)>$/, '$1').replace(/\s+["'(].*$/, '')               // `<…>` destination; a title after it
-        if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) continue
-
-        target = target.split('#')[0]
-        try
-        {
-            target = decodeURIComponent(target)
-        }
-        catch
-        {
-            // malformed escape: compare the raw target
-        }
+        const target = getLinkPath(raw)
         if (target !== '') linked.add(resolve(fromDir, target))
     }
 
@@ -490,15 +507,10 @@ function checkLogHeadings(relFile: string, content: string, issues: VerifyIssue[
 function checkRelativeLinks(fromDir: string, relFile: string, content: string, issues: VerifyIssue[], level: 'error' | 'warning', immutable: boolean): void
 {
     const withoutCodeBlocks = content.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '')
-    const linkPattern = /\[[^\]]*\]\(((?:[^()]|\([^()]*\))+)\)/g                            // tolerates one paren level, e.g. "Definition (Server)"
-    let match: RegExpExecArray | null
 
-    while ((match = linkPattern.exec(withoutCodeBlocks)) !== null)
+    for (const match of withoutCodeBlocks.matchAll(InlineLinkPattern))
     {
-        let target = match[1].trim()
-        if (target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#') || target.startsWith('mailto:')) continue
-
-        target = decodeURIComponent(target.split('#')[0])
+        const target = getLinkPath(match[1])
         if (target === '') continue
 
         try

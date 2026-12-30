@@ -13,4 +13,8 @@ okf_version: "0.2"
 - [Deprecated and stale](Deprecated%20Stale.md)
 - [Links](Links.md)
 - [Gone](Gone.md)
+- [Angle brackets](<Angle (Brackets).md>)
+- [A reference definition][reference]
 - [Sub](Sub/index.md)
+
+[reference]: <Reference Definition.md> "Title"

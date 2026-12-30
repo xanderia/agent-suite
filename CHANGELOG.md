@@ -4,6 +4,21 @@ The skills are prompts, so behaviour changes do not show up as code diffs. Every
 
 
 
+## 1.6.1 — 2026.12.30
+
+**`xnd kb verify` understands links in angle brackets.**
+
+Found in another project: all 140 of its link warnings were false. `[text](<My File.md>)` is ordinary Markdown for a path with spaces or parentheses, but the link check took the brackets as part of the path, and `[text](<https://…>)` as a file.
+
+- **The link check and the index check read a link the same way now.** Each had its own parser; the index check knew the brackets, but reported `<Name (x).md>` as not listed.
+- **Also fixed**: a link with a title (`[text](File.md "Title")`) was reported as broken, a reference definition with spaces in its brackets did not count as listed, and a malformed percent escape (`100%.md`) ended the run with an exception.
+- **Skipped as external**: every URL scheme (`tel:`, `vscode:`, …), not only `http`, `https` and `mailto`.
+- **Newly checked**: the target of a linked image, `[![alt](image.png)](Target.md)`.
+
+No migration: the links were right, only the report was wrong.
+
+
+
 ## 1.6.0 — 2026.12.30
 
 **Every session knows the project's workflows, and the external-KB registry is the same everywhere.**

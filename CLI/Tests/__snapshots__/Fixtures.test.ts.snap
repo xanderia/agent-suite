@@ -29,19 +29,22 @@ exports[`kb verify every finding kind 1`] = `
   ✖ Notes/_Configuration_/Configuration.yaml — layout.base_prompt points at a file that does not exist: Notes/Missing Prompt.md
   ⚠ Notes/Bad Status.md — status \`final\` is not one of draft | stable | deprecated (OKF §5.4)
   ⚠ Notes/Links.md — broken link: Missing.md
+  ⚠ Notes/Links.md — broken link: <Missing Too.md>
+  ⚠ Notes/Links.md — broken link: Missing.md "Missing"
+  ⚠ Notes/Links.md — broken link: 100%.md
   ⚠ Notes/No Type.md — frontmatter has no \`description\` (index generation needs it)
   ⚠ Notes/Stale.md — content past its stale_after date (2020-01-01T00:00:00Z) — re-verify
   ⚠ Notes/Wrong Type.md — type \`Other-Type\` is not in \`vocabulary.types\`
   ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
 
-  Checked 15 markdown files (12 concepts)
-  ✖ 13 error(s), 6 warning(s)
+  Checked 17 markdown files (14 concepts)
+  ✖ 13 error(s), 9 warning(s)
   · 2 house-rule finding(s) suppressed in immutable zones — run with --strict to see them
 
-  Trust tiers — derived from \`verified\` only (10 concepts):
+  Trust tiers — derived from \`verified\` only (12 concepts):
     human-reviewed:    1
     machine-confirmed: 0
-    unverified:        9
+    unverified:        11
     (\`verified\` is added on human review, never bulk-stamped)"
 `;
 
@@ -62,6 +65,9 @@ exports[`kb verify every finding kind, immutable zones included 1`] = `
   ✖ Notes/_Configuration_/Configuration.yaml — layout.base_prompt points at a file that does not exist: Notes/Missing Prompt.md
   ⚠ Notes/Bad Status.md — status \`final\` is not one of draft | stable | deprecated (OKF §5.4)
   ⚠ Notes/Links.md — broken link: Missing.md
+  ⚠ Notes/Links.md — broken link: <Missing Too.md>
+  ⚠ Notes/Links.md — broken link: Missing.md "Missing"
+  ⚠ Notes/Links.md — broken link: 100%.md
   ⚠ Notes/No Type.md — frontmatter has no \`description\` (index generation needs it)
   ⚠ Notes/Stale.md — content past its stale_after date (2020-01-01T00:00:00Z) — re-verify
   ⚠ Notes/Wrong Type.md — type \`Other-Type\` is not in \`vocabulary.types\`
@@ -69,8 +75,8 @@ exports[`kb verify every finding kind, immutable zones included 1`] = `
   ⚠ [immutable] Notes/_Archive_/Old Plan.md — broken link: ../Deleted.md
   ⚠ Notes/index.md — directory file not listed in index: Unlisted.md
 
-  Checked 15 markdown files (12 concepts)
-  ✖ 13 error(s), 8 warning(s)"
+  Checked 17 markdown files (14 concepts)
+  ✖ 13 error(s), 11 warning(s)"
 `;
 
 exports[`kb verify a base prompt that drifted from its configuration; formatting.* is not expected there 1`] = `
@@ -79,6 +85,26 @@ exports[`kb verify a base prompt that drifted from its configuration; formatting
 
   Checked 6 markdown files (3 concepts)
   ⚠ 0 errors, 1 warning(s)"
+`;
+
+exports[`kb verify generated lists: a workflow missing from the base prompt, registry rows missing or out of date 1`] = `
+"exit 0
+  ⚠ Notes/Knowledge Base/Base Prompt.md — workflow not listed under \`Workflows\`: Notes/_Workflows_/Restore.md; re-run \`/xnd:kb-update\`
+  ⚠ Notes/_External_/index.md — external KB not in the Registry: Missing; re-run \`/xnd:kb-update\`
+  ⚠ Notes/_External_/index.md — Registry row \`Vendor/Product\` is out of date: its gotchas.md documents version \`2.1.0\`; re-run \`/xnd:kb-update\`
+  ⚠ Notes/_External_/index.md — Registry row \`Vendor/Product\` is out of date: its gotchas.md was last verified 2026.11.05; re-run \`/xnd:kb-update\`
+
+  Checked 20 markdown files (11 concepts)
+  ⚠ 0 errors, 4 warning(s)"
+`;
+
+exports[`kb verify generated lists that do not exist at all 1`] = `
+"exit 0
+  ⚠ Notes/Knowledge Base/Base Prompt.md — base prompt has no \`Workflows\` section (\`#\` or \`##\`), so sessions do not know the project's 2 workflow(s); re-run \`/xnd:kb-update\`
+  ⚠ Notes/_External_/index.md — no \`Registry\` section (\`#\` or \`##\`) listing the 5 external KB(s) with their documented versions; re-run \`/xnd:kb-update\`
+
+  Checked 20 markdown files (11 concepts)
+  ⚠ 0 errors, 2 warning(s)"
 `;
 
 exports[`kb verify a bundle outside Notes/, root taken from where its configuration lives 1`] = `
@@ -654,24 +680,4 @@ Hard wrapped.
 
 Hard wrapped. On 17.10.2026.
 "
-`;
-
-exports[`kb verify generated lists: a workflow missing from the base prompt, registry rows missing or out of date 1`] = `
-"exit 0
-  ⚠ Notes/Knowledge Base/Base Prompt.md — workflow not listed under \`Workflows\`: Notes/_Workflows_/Restore.md; re-run \`/xnd:kb-update\`
-  ⚠ Notes/_External_/index.md — external KB not in the Registry: Missing; re-run \`/xnd:kb-update\`
-  ⚠ Notes/_External_/index.md — Registry row \`Vendor/Product\` is out of date: its gotchas.md documents version \`2.1.0\`; re-run \`/xnd:kb-update\`
-  ⚠ Notes/_External_/index.md — Registry row \`Vendor/Product\` is out of date: its gotchas.md was last verified 2026.11.05; re-run \`/xnd:kb-update\`
-
-  Checked 20 markdown files (11 concepts)
-  ⚠ 0 errors, 4 warning(s)"
-`;
-
-exports[`kb verify generated lists that do not exist at all 1`] = `
-"exit 0
-  ⚠ Notes/Knowledge Base/Base Prompt.md — base prompt has no \`Workflows\` section (\`#\` or \`##\`), so sessions do not know the project's 2 workflow(s); re-run \`/xnd:kb-update\`
-  ⚠ Notes/_External_/index.md — no \`Registry\` section (\`#\` or \`##\`) listing the 5 external KB(s) with their documented versions; re-run \`/xnd:kb-update\`
-
-  Checked 20 markdown files (11 concepts)
-  ⚠ 0 errors, 2 warning(s)"
 `;
